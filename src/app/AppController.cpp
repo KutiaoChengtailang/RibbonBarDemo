@@ -1,151 +1,220 @@
-#include "AppController.h"
+﻿#include "AppController.h"
 #include "../ribbon/RibbonBar.h"
-#include "../ribbon/RibbonPage.h"
-#include "../ribbon/RibbonGroup.h"
-#include "../ribbon/RibbonButton.h"
-#include "../ribbon/RibbonSplitButton.h"
+#include "../ribbon/RibbonManager.h"
+#include <QAction>
 #include <QDebug>
-#include <QMessageBox>
+#include <QKeySequence>
+#include <QMenu>
 
-AppController::AppController(RibbonBar *ribbon, QObject *parent)
-    : QObject(parent), m_ribbon(ribbon)
+namespace {
+template <typename Receiver, typename SlotFunc>
+QAction *createAction(Receiver *receiver,
+                      const QString &text,
+                      SlotFunc slot,
+                      const QString &toolTip = QString(),
+                      const QKeySequence &shortcut = {})
 {
-    buildHomePage(ribbon->addPage("主页"));
-    buildGeometryPage(ribbon->addPage("几何"));
-    buildMeshPage(ribbon->addPage("网格"));
-    buildSolverPage(ribbon->addPage("求解"));
-    buildViewPage(ribbon->addPage("视图"));
+    auto *action = new QAction(text, receiver);
+    action->setToolTip(toolTip.isEmpty() ? text : toolTip);
+    if (!shortcut.isEmpty())
+        action->setShortcut(shortcut);
+
+    QObject::connect(action, &QAction::triggered, receiver, slot);
+    return action;
+}
+}
+
+AppController::AppController(RibbonManager *Manager, QObject *parent)
+    : QObject(parent), MManager(Manager)
+{
+    buildHomePage();
+    buildGeometryPage();
+    buildMeshPage();
+    buildSolverPage();
+    buildViewPage();
     buildContextualPages();
 }
 
-// ── 主页 ──────────────────────────────────────────────────────────────────────
-void AppController::buildHomePage(RibbonPage *page)
+void AppController::buildHomePage()
 {
-    RibbonGroup *undoGroup = page->addGroup("撤销/重做");
-    connect(undoGroup->addLargeButton(QIcon(), "撤销"), &RibbonButton::clicked, this, &AppController::onUndo);
-    connect(undoGroup->addLargeButton(QIcon(), "重做"), &RibbonButton::clicked, this, &AppController::onRedo);
+    const QString Page = QString::fromUtf8(u8"主页");
 
-    RibbonGroup *clipGroup = page->addGroup("剪贴板");
-    connect(clipGroup->addSmallButton(QIcon(), "复制"), &RibbonButton::clicked, this, &AppController::onCopy);
-    connect(clipGroup->addSmallButton(QIcon(), "粘贴"), &RibbonButton::clicked, this, &AppController::onPaste);
-    connect(clipGroup->addSmallButton(QIcon(), "剪切"), &RibbonButton::clicked, this, &AppController::onCut);
+    auto *newAction = createAction(this, QString::fromUtf8(u8"新建"), &AppController::onNewFile,
+                                   QString::fromUtf8(u8"新建文件"), QKeySequence::New);
+    auto *openAction = createAction(this, QString::fromUtf8(u8"打开"), &AppController::onOpenFile,
+                                    QString::fromUtf8(u8"打开文件"), QKeySequence::Open);
+    auto *saveAction = createAction(this, QString::fromUtf8(u8"保存"), &AppController::onSaveFile,
+                                    QString::fromUtf8(u8"保存文件"), QKeySequence::Save);
 
-    RibbonGroup *viewGroup = page->addGroup("视图");
-    connect(viewGroup->addLargeButton(QIcon(), "适合窗口"), &RibbonButton::clicked, this, &AppController::onFitAll);
-    connect(viewGroup->addSmallButton(QIcon(), "前视图"), &RibbonButton::clicked, this, &AppController::onFrontView);
-    connect(viewGroup->addSmallButton(QIcon(), "俯视图"), &RibbonButton::clicked, this, &AppController::onTopView);
-    connect(viewGroup->addSmallButton(QIcon(), "等轴测"), &RibbonButton::clicked, this, &AppController::onIsometricView);
+    MManager->addAction(Page, QString::fromUtf8(u8"文件"), newAction);
+    MManager->addAction(Page, QString::fromUtf8(u8"文件"), openAction);
+    MManager->addAction(Page, QString::fromUtf8(u8"文件"), saveAction);
+
+    auto *fileMenu = new QMenu(MManager->ribbonBar());
+    fileMenu->addAction(newAction);
+    fileMenu->addAction(openAction);
+    fileMenu->addAction(saveAction);
+    MManager->ribbonBar()->setApplicationMenu(fileMenu);
+    MManager->ribbonBar()->setApplicationButtonText(QString::fromUtf8(u8"文件"));
+
+    MManager->addAction(Page, QString::fromUtf8(u8"撤销/重做"),
+                        createAction(this, QString::fromUtf8(u8"撤销"), &AppController::onUndo,
+                                     QString::fromUtf8(u8"撤销上一步"), QKeySequence::Undo));
+    MManager->addAction(Page, QString::fromUtf8(u8"撤销/重做"),
+                        createAction(this, QString::fromUtf8(u8"重做"), &AppController::onRedo,
+                                     QString::fromUtf8(u8"恢复上一步"), QKeySequence::Redo));
+
+    MManager->addAction(Page, QString::fromUtf8(u8"剪贴板"),
+                        createAction(this, QString::fromUtf8(u8"复制"), &AppController::onCopy,
+                                     QString::fromUtf8(u8"复制选中内容"), QKeySequence::Copy),
+                        false);
+    MManager->addAction(Page, QString::fromUtf8(u8"剪贴板"),
+                        createAction(this, QString::fromUtf8(u8"粘贴"), &AppController::onPaste,
+                                     QString::fromUtf8(u8"粘贴内容"), QKeySequence::Paste),
+                        false);
+    MManager->addAction(Page, QString::fromUtf8(u8"剪贴板"),
+                        createAction(this, QString::fromUtf8(u8"剪切"), &AppController::onCut,
+                                     QString::fromUtf8(u8"剪切选中内容"), QKeySequence::Cut),
+                        false);
+
+    MManager->addAction(Page, QString::fromUtf8(u8"视图"),
+                        createAction(this, QString::fromUtf8(u8"适合窗口"), &AppController::onFitAll));
+    MManager->addAction(Page, QString::fromUtf8(u8"视图"),
+                        createAction(this, QString::fromUtf8(u8"前视图"), &AppController::onFrontView),
+                        false);
+    MManager->addAction(Page, QString::fromUtf8(u8"视图"),
+                        createAction(this, QString::fromUtf8(u8"俯视图"), &AppController::onTopView),
+                        false);
+    MManager->addAction(Page, QString::fromUtf8(u8"视图"),
+                        createAction(this, QString::fromUtf8(u8"等轴测"), &AppController::onIsometricView),
+                        false);
 }
 
-// ── 几何 ──────────────────────────────────────────────────────────────────────
-void AppController::buildGeometryPage(RibbonPage *page)
+void AppController::buildGeometryPage()
 {
-    RibbonGroup *primGroup = page->addGroup("基本体");
-    connect(primGroup->addLargeButton(QIcon(), "长方体"), &RibbonButton::clicked, this, &AppController::onCreateBox);
-    connect(primGroup->addLargeButton(QIcon(), "圆柱体"), &RibbonButton::clicked, this, &AppController::onCreateCylinder);
-    connect(primGroup->addLargeButton(QIcon(), "球体"),   &RibbonButton::clicked, this, &AppController::onCreateSphere);
+    const QString Page = QString::fromUtf8(u8"几何");
 
-    RibbonGroup *boolGroup = page->addGroup("布尔运算");
-    connect(boolGroup->addLargeButton(QIcon(), "并集"), &RibbonButton::clicked, this, &AppController::onBooleanUnion);
-    connect(boolGroup->addLargeButton(QIcon(), "差集"), &RibbonButton::clicked, this, &AppController::onBooleanCut);
-    connect(boolGroup->addLargeButton(QIcon(), "交集"), &RibbonButton::clicked, this, &AppController::onBooleanIntersect);
+    auto *boxAction = createAction(this, QString::fromUtf8(u8"长方体"), &AppController::onCreateBox);
+    MManager->addAction(Page, QString::fromUtf8(u8"基本体"), boxAction);
 
-    RibbonGroup *transGroup = page->addGroup("变换");
-    connect(transGroup->addLargeButton(QIcon(), "移动"), &RibbonButton::clicked, this, &AppController::onMove);
-    connect(transGroup->addLargeButton(QIcon(), "旋转"), &RibbonButton::clicked, this, &AppController::onRotate);
-    connect(transGroup->addLargeButton(QIcon(), "缩放"), &RibbonButton::clicked, this, &AppController::onScale);
+    MManager->addAction(Page, QString::fromUtf8(u8"布尔运算"),
+                        createAction(this, QString::fromUtf8(u8"并集"), &AppController::onBooleanUnion));
+    MManager->addAction(Page, QString::fromUtf8(u8"布尔运算"),
+                        createAction(this, QString::fromUtf8(u8"差集"), &AppController::onBooleanCut));
+    MManager->addAction(Page, QString::fromUtf8(u8"布尔运算"),
+                        createAction(this, QString::fromUtf8(u8"交集"), &AppController::onBooleanIntersect));
+
+    MManager->addAction(Page, QString::fromUtf8(u8"变换"),
+                        createAction(this, QString::fromUtf8(u8"移动"), &AppController::onMove));
+    MManager->addAction(Page, QString::fromUtf8(u8"变换"),
+                        createAction(this, QString::fromUtf8(u8"旋转"), &AppController::onRotate));
+    MManager->addAction(Page, QString::fromUtf8(u8"变换"),
+                        createAction(this, QString::fromUtf8(u8"缩放"), &AppController::onScale));
 }
 
-// ── 网格 ──────────────────────────────────────────────────────────────────────
-void AppController::buildMeshPage(RibbonPage *page)
+void AppController::buildMeshPage()
 {
-    RibbonGroup *genGroup = page->addGroup("网格生成");
-    connect(genGroup->addLargeButton(QIcon(), "生成网格"),   &RibbonButton::clicked, this, &AppController::onGenerateMesh);
-    connect(genGroup->addLargeButton(QIcon(), "重新网格化"), &RibbonButton::clicked, this, &AppController::onRemesh);
+    const QString Page = QString::fromUtf8(u8"网格");
 
-    RibbonGroup *qcGroup = page->addGroup("质量检查");
-    connect(qcGroup->addLargeButton(QIcon(), "检查质量"), &RibbonButton::clicked, this, &AppController::onCheckMeshQuality);
-    connect(qcGroup->addSmallButton(QIcon(), "清除网格"), &RibbonButton::clicked, this, &AppController::onClearMesh);
+    MManager->addAction(Page, QString::fromUtf8(u8"网格生成"),
+                        createAction(this, QString::fromUtf8(u8"生成网格"), &AppController::onGenerateMesh));
+    MManager->addAction(Page, QString::fromUtf8(u8"网格生成"),
+                        createAction(this, QString::fromUtf8(u8"重新网格化"), &AppController::onRemesh));
+
+    MManager->addAction(Page, QString::fromUtf8(u8"质量检查"),
+                        createAction(this, QString::fromUtf8(u8"检查质量"), &AppController::onCheckMeshQuality));
+    MManager->addAction(Page, QString::fromUtf8(u8"质量检查"),
+                        createAction(this, QString::fromUtf8(u8"清除网格"), &AppController::onClearMesh),
+                        false);
 }
 
-// ── 求解 ──────────────────────────────────────────────────────────────────────
-void AppController::buildSolverPage(RibbonPage *page)
+void AppController::buildSolverPage()
 {
-    RibbonGroup *matGroup = page->addGroup("材料");
-    connect(matGroup->addLargeButton(QIcon(), "添加材料"), &RibbonButton::clicked, this, &AppController::onAddMaterial);
+    const QString Page = QString::fromUtf8(u8"求解");
 
-    RibbonGroup *bcGroup = page->addGroup("边界条件");
-    connect(bcGroup->addLargeButton(QIcon(), "固定约束"), &RibbonButton::clicked, this, &AppController::onAddFixedConstraint);
-    connect(bcGroup->addSmallButton(QIcon(), "集中力"),   &RibbonButton::clicked, this, &AppController::onAddForce);
+    MManager->addAction(Page, QString::fromUtf8(u8"材料"),
+                        createAction(this, QString::fromUtf8(u8"添加材料"), &AppController::onAddMaterial));
 
-    RibbonGroup *solveGroup = page->addGroup("求解");
-    connect(solveGroup->addLargeButton(QIcon(), "提交求解"), &RibbonButton::clicked, this, &AppController::onSubmitSolver);
-    connect(solveGroup->addSmallButton(QIcon(), "导出INP"),  &RibbonButton::clicked, this, &AppController::onExportInp);
+    MManager->addAction(Page, QString::fromUtf8(u8"边界条件"),
+                        createAction(this, QString::fromUtf8(u8"固定约束"), &AppController::onAddFixedConstraint));
+    MManager->addAction(Page, QString::fromUtf8(u8"边界条件"),
+                        createAction(this, QString::fromUtf8(u8"集中力"), &AppController::onAddForce),
+                        false);
+
+    MManager->addAction(Page, QString::fromUtf8(u8"求解"),
+                        createAction(this, QString::fromUtf8(u8"提交求解"), &AppController::onSubmitSolver));
+    MManager->addAction(Page, QString::fromUtf8(u8"求解"),
+                        createAction(this, QString::fromUtf8(u8"导出 INP"), &AppController::onExportInp),
+                        false);
 }
 
-// ── 视图 ──────────────────────────────────────────────────────────────────────
-void AppController::buildViewPage(RibbonPage *page)
+void AppController::buildViewPage()
 {
-    RibbonGroup *dispGroup = page->addGroup("显示模式");
-    connect(dispGroup->addLargeButton(QIcon(), "实体"),       &RibbonButton::clicked, this, &AppController::onSolidDisplay);
-    connect(dispGroup->addLargeButton(QIcon(), "线框"),       &RibbonButton::clicked, this, &AppController::onWireframeDisplay);
-    connect(dispGroup->addLargeButton(QIcon(), "实体+线框"),  &RibbonButton::clicked, this, &AppController::onSolidWireframeDisplay);
+    const QString Page = QString::fromUtf8(u8"视图");
+
+    MManager->addAction(Page, QString::fromUtf8(u8"显示模式"),
+                        createAction(this, QString::fromUtf8(u8"实体"), &AppController::onSolidDisplay));
+    MManager->addAction(Page, QString::fromUtf8(u8"显示模式"),
+                        createAction(this, QString::fromUtf8(u8"线框"), &AppController::onWireframeDisplay));
+    MManager->addAction(Page, QString::fromUtf8(u8"显示模式"),
+                        createAction(this, QString::fromUtf8(u8"实体+线框"), &AppController::onSolidWireframeDisplay));
 }
 
-// ── 上下文 Tab ────────────────────────────────────────────────────────────────
 void AppController::buildContextualPages()
 {
-    // 几何工具（橙色）
-    RibbonPage *geoCtx = m_ribbon->addContextualPage("几何工具", QColor(0xFF, 0x8C, 0x00));
-    RibbonGroup *editGroup = geoCtx->addGroup("编辑");
-    editGroup->addLargeButton(QIcon(), "编辑参数");
-    editGroup->addSmallButton(QIcon(), "重命名");
-    editGroup->addSmallButton(QIcon(), "删除");
+    MManager->contextualPage(QString::fromUtf8(u8"几何工具"), QColor(0xFF, 0x8C, 0x00));
+    MManager->addAction(QString::fromUtf8(u8"几何工具"), QString::fromUtf8(u8"编辑"),
+                        createAction(this, QString::fromUtf8(u8"编辑参数"), &AppController::onCreateBox));
+    MManager->addAction(QString::fromUtf8(u8"几何工具"), QString::fromUtf8(u8"编辑"),
+                        createAction(this, QString::fromUtf8(u8"重命名"), &AppController::onOpenFile),
+                        false);
+    MManager->addAction(QString::fromUtf8(u8"几何工具"), QString::fromUtf8(u8"编辑"),
+                        createAction(this, QString::fromUtf8(u8"删除"), &AppController::onCut),
+                        false);
 
-    // 网格工具（绿色）
-    RibbonPage *meshCtx = m_ribbon->addContextualPage("网格工具", QColor(0x00, 0x7A, 0x33));
-    RibbonGroup *selGroup = meshCtx->addGroup("选择");
-    selGroup->addLargeButton(QIcon(), "选择节点");
-    selGroup->addLargeButton(QIcon(), "选择单元");
+    MManager->contextualPage(QString::fromUtf8(u8"网格工具"), QColor(0x00, 0x7A, 0x33));
+    MManager->addAction(QString::fromUtf8(u8"网格工具"), QString::fromUtf8(u8"选择"),
+                        createAction(this, QString::fromUtf8(u8"选择节点"), &AppController::onGenerateMesh));
+    MManager->addAction(QString::fromUtf8(u8"网格工具"), QString::fromUtf8(u8"选择"),
+                        createAction(this, QString::fromUtf8(u8"选择单元"), &AppController::onCheckMeshQuality));
 
-    // 结果后处理（紫色）
-    RibbonPage *resCtx = m_ribbon->addContextualPage("结果后处理", QColor(0x8B, 0x00, 0x8B));
-    RibbonGroup *contourGroup = resCtx->addGroup("云图");
-    contourGroup->addLargeButton(QIcon(), "应力云图");
-    contourGroup->addLargeButton(QIcon(), "位移云图");
+    MManager->contextualPage(QString::fromUtf8(u8"结果后处理"), QColor(0x8B, 0x00, 0x8B));
+    MManager->addAction(QString::fromUtf8(u8"结果后处理"), QString::fromUtf8(u8"云图"),
+                        createAction(this, QString::fromUtf8(u8"应力云图"), &AppController::onSolidDisplay));
+    MManager->addAction(QString::fromUtf8(u8"结果后处理"), QString::fromUtf8(u8"云图"),
+                        createAction(this, QString::fromUtf8(u8"位移云图"), &AppController::onWireframeDisplay));
 }
 
-// ── 槽函数（示例实现）────────────────────────────────────────────────────────
-void AppController::onNewFile()       { qDebug() << "新建文件"; }
-void AppController::onOpenFile()      { qDebug() << "打开文件"; }
-void AppController::onSaveFile()      { qDebug() << "保存文件"; }
-void AppController::onUndo()          { qDebug() << "撤销"; }
-void AppController::onRedo()          { qDebug() << "重做"; }
-void AppController::onCopy()          { qDebug() << "复制"; }
-void AppController::onPaste()         { qDebug() << "粘贴"; }
-void AppController::onCut()           { qDebug() << "剪切"; }
-void AppController::onFitAll()        { qDebug() << "适合窗口"; }
-void AppController::onFrontView()     { qDebug() << "前视图"; }
-void AppController::onTopView()       { qDebug() << "俯视图"; }
-void AppController::onIsometricView() { qDebug() << "等轴测"; }
-void AppController::onCreateBox()     { qDebug() << "创建长方体"; }
-void AppController::onCreateCylinder(){ qDebug() << "创建圆柱体"; }
-void AppController::onCreateSphere()  { qDebug() << "创建球体"; }
-void AppController::onBooleanUnion()  { qDebug() << "布尔并集"; }
-void AppController::onBooleanCut()    { qDebug() << "布尔差集"; }
-void AppController::onBooleanIntersect(){ qDebug() << "布尔交集"; }
-void AppController::onMove()          { qDebug() << "移动"; }
-void AppController::onRotate()        { qDebug() << "旋转"; }
-void AppController::onScale()         { qDebug() << "缩放"; }
-void AppController::onGenerateMesh()  { qDebug() << "生成网格"; }
-void AppController::onRemesh()        { qDebug() << "重新网格化"; }
-void AppController::onCheckMeshQuality(){ qDebug() << "检查网格质量"; }
-void AppController::onClearMesh()     { qDebug() << "清除网格"; }
-void AppController::onAddMaterial()   { qDebug() << "添加材料"; }
-void AppController::onAddFixedConstraint(){ qDebug() << "固定约束"; }
-void AppController::onAddForce()      { qDebug() << "集中力"; }
-void AppController::onSubmitSolver()  { qDebug() << "提交求解"; }
-void AppController::onExportInp()     { qDebug() << "导出INP"; }
-void AppController::onSolidDisplay()  { qDebug() << "实体显示"; }
-void AppController::onWireframeDisplay(){ qDebug() << "线框显示"; }
-void AppController::onSolidWireframeDisplay(){ qDebug() << "实体+线框"; }
+void AppController::onNewFile() { qDebug() << QString::fromUtf8(u8"新建文件"); }
+void AppController::onOpenFile() { qDebug() << QString::fromUtf8(u8"打开文件"); }
+void AppController::onSaveFile() { qDebug() << QString::fromUtf8(u8"保存文件"); }
+void AppController::onUndo() { qDebug() << QString::fromUtf8(u8"撤销"); }
+void AppController::onRedo() { qDebug() << QString::fromUtf8(u8"重做"); }
+void AppController::onCopy() { qDebug() << QString::fromUtf8(u8"复制"); }
+void AppController::onPaste() { qDebug() << QString::fromUtf8(u8"粘贴"); }
+void AppController::onCut() { qDebug() << QString::fromUtf8(u8"剪切"); }
+void AppController::onFitAll() { qDebug() << QString::fromUtf8(u8"适合窗口"); }
+void AppController::onFrontView() { qDebug() << QString::fromUtf8(u8"前视图"); }
+void AppController::onTopView() { qDebug() << QString::fromUtf8(u8"俯视图"); }
+void AppController::onIsometricView() { qDebug() << QString::fromUtf8(u8"等轴测"); }
+void AppController::onCreateBox() { qDebug() << QString::fromUtf8(u8"创建长方体"); }
+void AppController::onCreateCylinder() { qDebug() << QString::fromUtf8(u8"创建圆柱体"); }
+void AppController::onCreateSphere() { qDebug() << QString::fromUtf8(u8"创建球体"); }
+void AppController::onBooleanUnion() { qDebug() << QString::fromUtf8(u8"布尔并集"); }
+void AppController::onBooleanCut() { qDebug() << QString::fromUtf8(u8"布尔差集"); }
+void AppController::onBooleanIntersect() { qDebug() << QString::fromUtf8(u8"布尔交集"); }
+void AppController::onMove() { qDebug() << QString::fromUtf8(u8"移动"); }
+void AppController::onRotate() { qDebug() << QString::fromUtf8(u8"旋转"); }
+void AppController::onScale() { qDebug() << QString::fromUtf8(u8"缩放"); }
+void AppController::onGenerateMesh() { qDebug() << QString::fromUtf8(u8"生成网格"); }
+void AppController::onRemesh() { qDebug() << QString::fromUtf8(u8"重新网格化"); }
+void AppController::onCheckMeshQuality() { qDebug() << QString::fromUtf8(u8"检查网格质量"); }
+void AppController::onClearMesh() { qDebug() << QString::fromUtf8(u8"清除网格"); }
+void AppController::onAddMaterial() { qDebug() << QString::fromUtf8(u8"添加材料"); }
+void AppController::onAddFixedConstraint() { qDebug() << QString::fromUtf8(u8"固定约束"); }
+void AppController::onAddForce() { qDebug() << QString::fromUtf8(u8"集中力"); }
+void AppController::onSubmitSolver() { qDebug() << QString::fromUtf8(u8"提交求解"); }
+void AppController::onExportInp() { qDebug() << QString::fromUtf8(u8"导出 INP"); }
+void AppController::onSolidDisplay() { qDebug() << QString::fromUtf8(u8"实体显示"); }
+void AppController::onWireframeDisplay() { qDebug() << QString::fromUtf8(u8"线框显示"); }
+void AppController::onSolidWireframeDisplay() { qDebug() << QString::fromUtf8(u8"实体+线框"); }

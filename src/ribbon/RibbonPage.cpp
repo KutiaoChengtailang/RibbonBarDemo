@@ -1,72 +1,95 @@
 #include "RibbonPage.h"
 #include "RibbonGroup.h"
+#include "RibbonTheme.h"
 #include <QPainter>
 
-RibbonPage::RibbonPage(const QString &name, QWidget *parent)
-    : QWidget(parent), m_name(name)
+RibbonPage::RibbonPage(const QString &Name, QWidget *parent)
+    : QWidget(parent), MName(Name)
 {
     setAutoFillBackground(false);
 }
 
-QString RibbonPage::name() const { return m_name; }
-void    RibbonPage::setName(const QString &name) { m_name = name; }
+QString RibbonPage::name() const { return MName; }
 
-RibbonGroup *RibbonPage::addGroup(const QString &title)
+void RibbonPage::setName(const QString &Name)
 {
-    auto *g = new RibbonGroup(title, this);
-    m_groups.append(g);
-    g->show();
+    if (MName == Name)
+        return;
+
+    MName = Name;
+    update();
+}
+
+RibbonGroup *RibbonPage::addGroup(const QString &Title)
+{
+    return insertGroup(MGroups.size(), Title);
+}
+
+RibbonGroup *RibbonPage::insertGroup(int Index, const QString &Title)
+{
+    Index = qBound(0, Index, MGroups.size());
+
+    auto *G = new RibbonGroup(Title, this);
+    MGroups.insert(Index, G);
+    G->show();
     relayout();
-    return g;
+    return G;
 }
 
-RibbonGroup *RibbonPage::insertGroup(int index, const QString &title)
+void RibbonPage::removeGroup(RibbonGroup *Group)
 {
-    auto *g = new RibbonGroup(title, this);
-    m_groups.insert(index, g);
-    g->show();
-    relayout();
-    return g;
-}
+    if (!Group)
+        return;
 
-void RibbonPage::removeGroup(RibbonGroup *group)
-{
-    m_groups.removeOne(group);
-    group->deleteLater();
+    MGroups.removeOne(Group);
+    Group->deleteLater();
     relayout();
 }
 
-RibbonGroup *RibbonPage::group(int index) const
+RibbonGroup *RibbonPage::group(int Index) const
 {
-    if (index < 0 || index >= m_groups.size()) return nullptr;
-    return m_groups[index];
+    if (Index < 0 || Index >= MGroups.size())
+        return nullptr;
+
+    return MGroups[Index];
 }
 
-int RibbonPage::groupCount() const { return m_groups.size(); }
+int RibbonPage::groupCount() const { return MGroups.size(); }
 
-bool   RibbonPage::isContextual() const { return m_contextual; }
-void   RibbonPage::setContextual(bool c) { m_contextual = c; }
-QColor RibbonPage::contextualColor() const { return m_contextualColor; }
-void   RibbonPage::setContextualColor(const QColor &c) { m_contextualColor = c; }
+RibbonGroup *RibbonPage::groupByTitle(const QString &Title) const
+{
+    for (auto *G : MGroups) {
+        if (G->title() == Title)
+            return G;
+    }
+    return nullptr;
+}
+
+bool RibbonPage::isContextual() const { return MContextual; }
+void RibbonPage::setContextual(bool Contextual) { MContextual = Contextual; }
+QColor RibbonPage::contextualColor() const { return MContextualColor; }
+void RibbonPage::setContextualColor(const QColor &Color) { MContextualColor = Color; }
 
 void RibbonPage::relayout()
 {
-    int x = 4;
-    for (auto *g : m_groups) {
-        QSize s = g->sizeHint();
-        g->setGeometry(x, 0, s.width(), height());
-        x += s.width() + 2;
+    const auto &Theme = RibbonTheme::resolve(this);
+    int X = Theme.Padding;
+
+    for (auto *G : MGroups) {
+        const QSize S = G->sizeHint();
+        G->setGeometry(X, 0, S.width(), height());
+        X += S.width() + Theme.Padding / 2;
     }
 }
 
-void RibbonPage::resizeEvent(QResizeEvent *e)
+void RibbonPage::resizeEvent(QResizeEvent *E)
 {
-    QWidget::resizeEvent(e);
+    QWidget::resizeEvent(E);
     relayout();
 }
 
 void RibbonPage::paintEvent(QPaintEvent *)
 {
-    QPainter p(this);
-    p.fillRect(rect(), QColor(0xF0, 0xF0, 0xF0));
+    QPainter P(this);
+    P.fillRect(rect(), RibbonTheme::resolve(this).ContentBackground);
 }

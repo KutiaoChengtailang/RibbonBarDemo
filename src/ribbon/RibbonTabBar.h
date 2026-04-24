@@ -1,14 +1,14 @@
 #pragma once
-#include <QWidget>
+#include <QColor>
 #include <QList>
 #include <QString>
-#include <QColor>
+#include <QWidget>
 
 struct RibbonTabInfo {
-    QString name;
-    bool    contextual      = false;
-    QColor  contextualColor = Qt::transparent;
-    bool    visible         = true;
+    QString Name;
+    bool    Contextual      = false;
+    QColor  ContextualColor = Qt::transparent;
+    bool    Visible         = true;
 };
 
 class RibbonTabBar : public QWidget {
@@ -17,19 +17,23 @@ class RibbonTabBar : public QWidget {
 public:
     explicit RibbonTabBar(QWidget *parent = nullptr);
 
-    int  addTab(const QString &name);
-    int  addContextualTab(const QString &name, const QColor &color);
-    void removeTab(int index);
-    void setTabVisible(int index, bool visible);
+    int  addTab(const QString &Name);
+    int  insertTab(int Index, const QString &Name);
+    int  addContextualTab(const QString &Name, const QColor &Color);
+    int  insertContextualTab(int Index, const QString &Name, const QColor &Color);
+    void removeTab(int Index);
+    void setTabVisible(int Index, bool Visible);
+    bool isTabVisible(int Index) const;
 
     int     currentIndex() const;
-    void    setCurrentIndex(int index);
-    QString tabName(int index) const;
+    void    setCurrentIndex(int Index);
+    QString tabName(int Index) const;
     int     tabCount() const;
+    int     firstVisibleTab() const;
 
 signals:
-    void currentChanged(int index);
-    void tabDoubleClicked(int index);
+    void currentChanged(int Index);
+    void tabDoubleClicked(int Index);
 
 protected:
     void paintEvent(QPaintEvent *e) override;
@@ -38,12 +42,11 @@ protected:
     QSize sizeHint() const override;
 
 private:
-    QList<RibbonTabInfo> m_tabs;
-    int                  m_currentIndex = 0;
+    QList<RibbonTabInfo> MTabs;
+    int                  MCurrentIndex = -1;
 
-    QRect tabRect(int index) const;
-    int   tabAtPos(const QPoint &pos) const;
-
-    static constexpr int TabHeight  = 28;
-    static constexpr int TabPadding = 12;
+    QRect tabRect(int Index) const;
+    int   tabAtPos(const QPoint &Pos) const;
+    int   normalizedInsertIndex(int Index) const;
+    int   nextVisibleTabFrom(int Index) const;
 };

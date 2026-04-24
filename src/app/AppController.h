@@ -2,13 +2,14 @@
 #include <QObject>
 
 class RibbonBar;
+class RibbonManager;
 class RibbonPage;
 
 class AppController : public QObject {
     Q_OBJECT
 
 public:
-    explicit AppController(RibbonBar *ribbon, QObject *parent = nullptr);
+    explicit AppController(RibbonManager *Manager, QObject *parent = nullptr);
 
 private slots:
     // 文件
@@ -59,12 +60,12 @@ private slots:
     void onSolidWireframeDisplay();
 
 private:
-    RibbonBar *m_ribbon;
+    RibbonManager *MManager;
 
-    void buildHomePage(RibbonPage *page);
-    void buildGeometryPage(RibbonPage *page);
-    void buildMeshPage(RibbonPage *page);
-    void buildSolverPage(RibbonPage *page);
-    void buildViewPage(RibbonPage *page);
+    void buildHomePage();
+    void buildGeometryPage();
+    void buildMeshPage();
+    void buildSolverPage();
+    void buildViewPage();
     void buildContextualPages();
 };

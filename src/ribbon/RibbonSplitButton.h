@@ -6,26 +6,26 @@ class RibbonSplitButton : public RibbonButton {
     Q_OBJECT
 
 public:
-    explicit RibbonSplitButton(const QIcon &icon, const QString &text,
+    explicit RibbonSplitButton(const QIcon &Icon, const QString &Text,
                                QWidget *parent = nullptr);
 
     QMenu *menu() const;
-    void   setMenu(QMenu *menu);
-    void   addMenuAction(QAction *action);
+    void   setMenu(QMenu *Menu);
+    void   addMenuAction(QAction *Action);
 
 signals:
     void mainClicked();
     void menuAboutToShow();
 
 protected:
-    void paintEvent(QPaintEvent *e) override;
-    void mousePressEvent(QMouseEvent *e) override;
-    void mouseReleaseEvent(QMouseEvent *e) override;
+    void paintEvent(QPaintEvent *E) override;
+    void mousePressEvent(QMouseEvent *E) override;
+    void mouseReleaseEvent(QMouseEvent *E) override;
     QSize sizeHint() const override;
 
 private:
-    QMenu *m_menu        = nullptr;
-    bool   m_arrowPressed = false;
+    QMenu *MMenu        = nullptr;
+    bool   MArrowPressed = false;
 
     QRect mainRect() const;
     QRect arrowRect() const;

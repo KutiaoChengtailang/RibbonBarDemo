@@ -14,7 +14,8 @@ SOURCES += \
     src/ribbon/RibbonButton.cpp \
     src/ribbon/RibbonSplitButton.cpp \
     src/ribbon/RibbonApplicationButton.cpp \
-    src/ribbon/RibbonTheme.cpp
+    src/ribbon/RibbonTheme.cpp \
+    src/ribbon/RibbonManager.cpp
 
 HEADERS += \
     src/app/MainWindow.h \
@@ -26,6 +27,7 @@ HEADERS += \
     src/ribbon/RibbonButton.h \
     src/ribbon/RibbonSplitButton.h \
     src/ribbon/RibbonApplicationButton.h \
-    src/ribbon/RibbonTheme.h
+    src/ribbon/RibbonTheme.h \
+    src/ribbon/RibbonManager.h
 
 RESOURCES += resources/ribbon_icons.qrc

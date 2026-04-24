@@ -1,106 +1,227 @@
 #include "RibbonButton.h"
+#include "RibbonTheme.h"
+#include <QAction>
+#include <QFontMetrics>
 #include <QPainter>
-#include <QStyleOption>
+#include <QStyle>
 
 RibbonButton::RibbonButton(QWidget *parent)
-    : QAbstractButton(parent) {}
-
-RibbonButton::RibbonButton(const QIcon &icon, const QString &text,
-                           ButtonStyle style, QWidget *parent)
-    : QAbstractButton(parent), m_style(style)
+    : QAbstractButton(parent)
 {
-    setIcon(icon);
-    setText(text);
+    setCursor(Qt::ArrowCursor);
+    setFocusPolicy(Qt::StrongFocus);
+
+    connect(this, &QAbstractButton::clicked, this, [this]() {
+        if (MAction)
+            MAction->trigger();
+    });
 }
 
-RibbonButton::ButtonStyle RibbonButton::buttonStyle() const { return m_style; }
-
-void RibbonButton::setButtonStyle(ButtonStyle style)
+RibbonButton::RibbonButton(const QIcon &Icon, const QString &Text,
+                           ButtonStyle Style, QWidget *parent)
+    : RibbonButton(parent)
 {
-    if (m_style == style) return;
-    m_style = style;
+    MStyle = Style;
+    setIcon(Icon);
+    setText(Text);
+}
+
+RibbonButton::ButtonStyle RibbonButton::buttonStyle() const { return MStyle; }
+
+void RibbonButton::setButtonStyle(ButtonStyle Style)
+{
+    if (MStyle == Style)
+        return;
+
+    MStyle = Style;
     updateGeometry();
     update();
 }
 
-void RibbonButton::setShortcutKey(const QString &keyHint) { m_shortcutKey = keyHint; }
-QString RibbonButton::shortcutKey() const { return m_shortcutKey; }
-
-void RibbonButton::enterEvent(QEvent *e)
+void RibbonButton::setShortcutKey(const QString &KeyHint)
 {
-    m_hovered = true;
+    if (MShortcutKey == KeyHint)
+        return;
+
+    MShortcutKey = KeyHint;
+    updateGeometry();
     update();
-    emit hovered();
-    QAbstractButton::enterEvent(e);
 }
 
-void RibbonButton::leaveEvent(QEvent *e)
+QString RibbonButton::shortcutKey() const { return MShortcutKey; }
+
+QAction *RibbonButton::action() const { return MAction.data(); }
+
+void RibbonButton::setAction(QAction *Action)
 {
-    m_hovered = false;
+    if (MAction == Action)
+        return;
+
+    if (MAction)
+        disconnect(MAction, nullptr, this, nullptr);
+
+    MAction = Action;
+
+    if (MAction) {
+        connect(MAction, &QAction::changed, this, &RibbonButton::syncFromAction);
+        connect(MAction, &QObject::destroyed, this, [this]() {
+            MAction = nullptr;
+            syncFromAction();
+        });
+    }
+
+    syncFromAction();
+}
+
+void RibbonButton::syncFromAction()
+{
+    if (!MAction) {
+        setText(QString());
+        setIcon(QIcon());
+        setEnabled(true);
+        setToolTip(QString());
+        setStatusTip(QString());
+        setWhatsThis(QString());
+        setShortcutKey(QString());
+        setCheckable(false);
+        setChecked(false);
+        updateGeometry();
+        update();
+        return;
+    }
+
+    setText(MAction->text());
+    setIcon(MAction->icon());
+    setEnabled(MAction->isEnabled());
+    setCheckable(MAction->isCheckable());
+    setChecked(MAction->isChecked());
+    setToolTip(MAction->toolTip().isEmpty() ? MAction->text() : MAction->toolTip());
+    setStatusTip(MAction->statusTip());
+    setWhatsThis(MAction->whatsThis());
+    setShortcutKey(MAction->shortcut().toString(QKeySequence::NativeText));
+    updateGeometry();
     update();
-    QAbstractButton::leaveEvent(e);
+}
+
+void RibbonButton::enterEvent(QEvent *E)
+{
+    MHovered = true;
+    update();
+    emit hovered();
+    QAbstractButton::enterEvent(E);
+}
+
+void RibbonButton::leaveEvent(QEvent *E)
+{
+    MHovered = false;
+    update();
+    QAbstractButton::leaveEvent(E);
 }
 
 void RibbonButton::paintEvent(QPaintEvent *)
 {
-    QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing);
+    const auto &Theme = RibbonTheme::resolve(this);
 
-    QRect r = rect();
+    QPainter P(this);
+    P.setRenderHint(QPainter::Antialiasing, false);
 
-    // 背景
+    const QRect R = rect();
+    QColor Background = Qt::transparent;
+    QColor Border     = Theme.ButtonBorder;
+    QColor TextColor  = isEnabled() ? Theme.ButtonText : Theme.ButtonDisabledText;
+
     if (isDown()) {
-        p.fillRect(r, QColor(0x9B, 0xC9, 0xF5));
-        p.setPen(QColor(0x70, 0xB0, 0xE0));
-        p.drawRect(r.adjusted(0, 0, -1, -1));
-    } else if (m_hovered) {
-        p.fillRect(r, QColor(0xC7, 0xDE, 0xF8));
-        p.setPen(QColor(0x70, 0xB0, 0xE0));
-        p.drawRect(r.adjusted(0, 0, -1, -1));
+        Background = Theme.ButtonPressBackground;
+        Border     = Theme.ButtonHoverBorder;
     } else if (isChecked()) {
-        p.fillRect(r, QColor(0xB5, 0xD5, 0xF5));
+        Background = Theme.ButtonCheckedBackground;
+        Border     = Theme.ButtonHoverBorder;
+    } else if (MHovered || underMouse()) {
+        Background = Theme.ButtonHoverBackground;
+        Border     = Theme.ButtonHoverBorder;
     }
 
-    QColor textColor = isEnabled() ? Qt::black : QColor(0xA0, 0xA0, 0xA0);
-    p.setPen(textColor);
+    if (Background.alpha() > 0 || Background != Qt::transparent)
+        P.fillRect(R.adjusted(0, 0, -1, -1), Background);
 
-    if (m_style == ButtonStyle::LargeIcon) {
-        // 图标居中上方，文字居中下方
-        int iconSize = 32;
-        int iconX = (r.width() - iconSize) / 2;
-        int iconY = 6;
-        if (!icon().isNull())
-            icon().paint(&p, iconX, iconY, iconSize, iconSize,
+    if (Border.alpha() > 0 && (Background != Qt::transparent || hasFocus())) {
+        P.setPen(Border);
+        P.drawRect(R.adjusted(0, 0, -1, -1));
+    }
+
+    P.setPen(TextColor);
+    P.setFont(Theme.ButtonFont);
+
+    if (MStyle == ButtonStyle::LargeIcon) {
+        const int IconSize = Theme.LargeIconSize;
+        const int IconX    = (R.width() - IconSize) / 2;
+        const int IconY    = Theme.Padding + 2;
+
+        if (!icon().isNull()) {
+            icon().paint(&P, IconX, IconY, IconSize, IconSize,
                          Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
-        QRect textRect(0, iconY + iconSize + 2, r.width(), r.height() - iconY - iconSize - 2);
-        p.setFont(QFont("Segoe UI", 8));
-        p.drawText(textRect, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, text());
-    } else if (m_style == ButtonStyle::SmallIcon) {
-        // 图标左侧，文字右侧
-        int iconSize = 16;
-        int iconY = (r.height() - iconSize) / 2;
-        if (!icon().isNull())
-            icon().paint(&p, 4, iconY, iconSize, iconSize,
+        }
+
+        QRect TextRect(Theme.Padding,
+                       IconY + IconSize + Theme.Padding,
+                       R.width() - Theme.Padding * 2,
+                       R.height() - IconY - IconSize - Theme.Padding * 2);
+        P.drawText(TextRect, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, text());
+    } else if (MStyle == ButtonStyle::SmallIcon) {
+        const int IconSize = Theme.SmallIconSize;
+        const int IconY    = (R.height() - IconSize) / 2;
+        const int IconX    = Theme.Padding;
+
+        if (!icon().isNull()) {
+            icon().paint(&P, IconX, IconY, IconSize, IconSize,
                          Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
-        QRect textRect(4 + iconSize + 4, 0, r.width() - iconSize - 12, r.height());
-        p.setFont(QFont("Segoe UI", 8));
-        p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, text());
+        }
+
+        QRect TextRect(IconX + IconSize + Theme.Padding,
+                       0,
+                       R.width() - IconSize - Theme.Padding * 3,
+                       R.height());
+        P.drawText(TextRect, Qt::AlignVCenter | Qt::AlignLeft, text());
     } else {
-        // IconOnly
-        int iconSize = 16;
-        int iconX = (r.width() - iconSize) / 2;
-        int iconY = (r.height() - iconSize) / 2;
-        if (!icon().isNull())
-            icon().paint(&p, iconX, iconY, iconSize, iconSize,
+        const int IconSize = Theme.SmallIconSize;
+        const int IconX    = (R.width() - IconSize) / 2;
+        const int IconY    = (R.height() - IconSize) / 2;
+
+        if (!icon().isNull()) {
+            icon().paint(&P, IconX, IconY, IconSize, IconSize,
                          Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+        }
+    }
+
+    if (hasFocus()) {
+        QPen FocusPen(Theme.FocusBorder);
+        FocusPen.setStyle(Qt::DashLine);
+        P.setPen(FocusPen);
+        P.setBrush(Qt::NoBrush);
+        P.drawRect(R.adjusted(2, 2, -3, -3));
     }
 }
 
 QSize RibbonButton::sizeHint() const
 {
-    if (m_style == ButtonStyle::LargeIcon)
-        return QSize(56, 72);
-    return QSize(qMax(80, fontMetrics().horizontalAdvance(text()) + 28), 22);
+    const auto &Theme = RibbonTheme::resolve(this);
+    QFontMetrics Fm(Theme.ButtonFont);
+
+    if (MStyle == ButtonStyle::LargeIcon) {
+        const int MinimumWidth = Theme.LargeButtonWidth;
+        const int TextWidth    = qMax(MinimumWidth - Theme.Padding * 2,
+                                      Fm.horizontalAdvance(text()) + Theme.Padding * 2);
+        return QSize(qMax(MinimumWidth, TextWidth), Theme.ContentHeight - Theme.GroupTitleHeight - Theme.Padding);
+    }
+
+    if (MStyle == ButtonStyle::IconOnly) {
+        const int Edge = Theme.SmallIconSize + Theme.Padding * 2;
+        return QSize(Edge, Edge);
+    }
+
+    const int Width = qMax(Theme.SmallButtonMinWidth,
+                           Fm.horizontalAdvance(text()) + Theme.SmallIconSize + Theme.Padding * 4);
+    return QSize(Width, Theme.SmallButtonHeight);
 }
 
 QSize RibbonButton::minimumSizeHint() const { return sizeHint(); }

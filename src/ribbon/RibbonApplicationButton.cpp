@@ -1,53 +1,85 @@
 #include "RibbonApplicationButton.h"
-#include <QPainter>
+#include "RibbonTheme.h"
+#include <QAction>
+#include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
 
 RibbonApplicationButton::RibbonApplicationButton(QWidget *parent)
     : QAbstractButton(parent)
 {
-    setText("文件");
+    setText(QString::fromUtf8("文件"));
     setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::StrongFocus);
 }
 
-QMenu *RibbonApplicationButton::menu() const { return m_menu; }
-void   RibbonApplicationButton::setMenu(QMenu *menu) { m_menu = menu; }
+QMenu *RibbonApplicationButton::menu() const { return MMenu; }
+void   RibbonApplicationButton::setMenu(QMenu *Menu) { MMenu = Menu; }
 
-void RibbonApplicationButton::addQuickAccessAction(QAction *action)
+void RibbonApplicationButton::addQuickAccessAction(QAction *Action)
 {
-    m_quickActions.append(action);
+    if (!Action || MQuickActions.contains(Action))
+        return;
+
+    MQuickActions.append(Action);
 }
 
-void RibbonApplicationButton::removeQuickAccessAction(QAction *action)
+void RibbonApplicationButton::removeQuickAccessAction(QAction *Action)
 {
-    m_quickActions.removeOne(action);
+    MQuickActions.removeOne(Action);
 }
 
 QList<QAction *> RibbonApplicationButton::quickAccessActions() const
 {
-    return m_quickActions;
+    return MQuickActions;
 }
 
-void RibbonApplicationButton::mousePressEvent(QMouseEvent *e)
+void RibbonApplicationButton::mousePressEvent(QMouseEvent *E)
 {
-    QAbstractButton::mousePressEvent(e);
-    if (m_menu) {
+    QAbstractButton::mousePressEvent(E);
+
+    if (E->button() != Qt::LeftButton)
+        return;
+
+    if (MMenu) {
         emit menuRequested();
-        m_menu->exec(mapToGlobal(QPoint(0, height())));
+        MMenu->popup(mapToGlobal(QPoint(0, height())));
+        return;
+    }
+
+    if (!MQuickActions.isEmpty()) {
+        auto *FallbackMenu = new QMenu(this);
+        FallbackMenu->addActions(MQuickActions);
+        connect(FallbackMenu, &QMenu::aboutToHide, FallbackMenu, &QObject::deleteLater);
+        FallbackMenu->popup(mapToGlobal(QPoint(0, height())));
     }
 }
 
 void RibbonApplicationButton::paintEvent(QPaintEvent *)
 {
-    QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing);
+    const auto &Theme = RibbonTheme::resolve(this);
 
-    QColor bg = isDown() ? QColor(0x1A, 0x40, 0x7A)
-                         : (underMouse() ? QColor(0x3A, 0x6E, 0xBF)
-                                         : QColor(0x2B, 0x57, 0x9A));
-    p.fillRect(rect(), bg);
-    p.setPen(Qt::white);
-    p.setFont(QFont("Segoe UI", 9, QFont::Bold));
-    p.drawText(rect(), Qt::AlignCenter, text());
+    QPainter P(this);
+    P.setRenderHint(QPainter::Antialiasing, false);
+
+    const QColor Bg = isDown() ? Theme.ButtonPressBackground
+                               : (underMouse() ? Theme.AppButtonHover : Theme.AppButtonBackground);
+    P.fillRect(rect(), Bg);
+    P.setPen(Theme.AppButtonText);
+    P.setFont(Theme.TabFont);
+    P.drawText(rect(), Qt::AlignCenter, text());
+
+    if (hasFocus()) {
+        QPen FocusPen(Theme.FocusBorder);
+        FocusPen.setStyle(Qt::DashLine);
+        P.setPen(FocusPen);
+        P.setBrush(Qt::NoBrush);
+        P.drawRect(rect().adjusted(2, 2, -3, -3));
+    }
 }
 
-QSize RibbonApplicationButton::sizeHint() const { return QSize(60, 28); }
+QSize RibbonApplicationButton::sizeHint() const
+{
+    const auto &Theme = RibbonTheme::resolve(this);
+    return QSize(Theme.ApplicationButtonWidth, Theme.TabHeight);
+}

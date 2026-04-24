@@ -1,11 +1,13 @@
 #pragma once
-#include <QWidget>
-#include <QList>
 #include <QColor>
+#include <QList>
+#include <QString>
+#include <QWidget>
 
+class QMenu;
+class RibbonApplicationButton;
 class RibbonPage;
 class RibbonTabBar;
-class RibbonApplicationButton;
 class RibbonTheme;
 
 class RibbonBar : public QWidget {
@@ -16,43 +18,42 @@ public:
     explicit RibbonBar(QWidget *parent = nullptr);
     ~RibbonBar() override;
 
-    // Page 管理
-    RibbonPage *addPage(const QString &name);
-    RibbonPage *insertPage(int index, const QString &name);
-    RibbonPage *addContextualPage(const QString &name, const QColor &color);
-    void        removePage(int index);
-    RibbonPage *page(int index) const;
-    RibbonPage *pageByName(const QString &name) const;
+    RibbonPage *addPage(const QString &Name);
+    RibbonPage *insertPage(int Index, const QString &Name);
+    RibbonPage *addContextualPage(const QString &Name, const QColor &Color);
+    void        removePage(int Index);
+    RibbonPage *page(int Index) const;
+    RibbonPage *pageByName(const QString &Name) const;
     int         pageCount() const;
 
-    // 当前 Tab
     int         currentIndex() const;
-    void        setCurrentIndex(int index);
+    void        setCurrentIndex(int Index);
     RibbonPage *currentPage() const;
 
-    // 上下文 Tab
-    void showContextualPage(const QString &name);
-    void hideContextualPage(const QString &name);
+    void showContextualPage(const QString &Name);
+    void hideContextualPage(const QString &Name);
 
-    // 折叠
     bool isMinimized() const;
-    void setMinimized(bool minimized);
+    void setMinimized(bool Minimized);
 
-    // 主题
-    void         applyTheme(RibbonTheme *theme);
+    void         applyTheme(RibbonTheme *Theme);
     RibbonTheme *currentTheme() const;
 
     RibbonApplicationButton *applicationButton() const;
+    void                     setApplicationMenu(QMenu *Menu);
+    QMenu                   *applicationMenu() const;
+    void                     setApplicationButtonText(const QString &Text);
+    QString                  applicationButtonText() const;
 
-    static constexpr int FullHeight    = 120;
+    static constexpr int FullHeight    = 124;
     static constexpr int TabBarHeight  = 28;
-    static constexpr int ContentHeight = 92;
+    static constexpr int ContentHeight = 96;
 
 signals:
-    void currentPageChanged(int index);
-    void minimizedChanged(bool minimized);
-    void pageAdded(const QString &name);
-    void pageRemoved(const QString &name);
+    void currentPageChanged(int Index);
+    void minimizedChanged(bool Minimized);
+    void pageAdded(const QString &Name);
+    void pageRemoved(const QString &Name);
 
 protected:
     void paintEvent(QPaintEvent *e) override;
@@ -60,13 +61,14 @@ protected:
     QSize sizeHint() const override;
 
 private:
-    RibbonTabBar            *m_tabBar      = nullptr;
-    QWidget                 *m_contentArea = nullptr;
-    RibbonApplicationButton *m_appButton   = nullptr;
-    QList<RibbonPage *>      m_pages;
-    RibbonTheme             *m_theme       = nullptr;
-    bool                     m_minimized   = false;
+    RibbonTabBar            *MTabBar      = nullptr;
+    QWidget                 *MContentArea = nullptr;
+    RibbonApplicationButton *MAppButton   = nullptr;
+    QList<RibbonPage *>      MPages;
+    RibbonTheme             *MTheme       = nullptr;
+    bool                     MMinimized   = false;
 
     void setupLayout();
+    void relayout();
     void updateContentVisibility();
 };

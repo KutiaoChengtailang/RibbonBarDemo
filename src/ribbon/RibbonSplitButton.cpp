@@ -1,75 +1,151 @@
 #include "RibbonSplitButton.h"
-#include <QPainter>
+#include "RibbonTheme.h"
 #include <QMouseEvent>
+#include <QPainter>
 
-RibbonSplitButton::RibbonSplitButton(const QIcon &icon, const QString &text, QWidget *parent)
-    : RibbonButton(icon, text, ButtonStyle::LargeIcon, parent) {}
+namespace {
+constexpr int kSplitArrowHeight = 14;
+}
 
-QMenu *RibbonSplitButton::menu() const { return m_menu; }
+RibbonSplitButton::RibbonSplitButton(const QIcon &Icon, const QString &Text, QWidget *parent)
+    : RibbonButton(Icon, Text, ButtonStyle::LargeIcon, parent) {}
 
-void RibbonSplitButton::setMenu(QMenu *menu) { m_menu = menu; }
+QMenu *RibbonSplitButton::menu() const { return MMenu; }
 
-void RibbonSplitButton::addMenuAction(QAction *action)
+void RibbonSplitButton::setMenu(QMenu *Menu) { MMenu = Menu; }
+
+void RibbonSplitButton::addMenuAction(QAction *Action)
 {
-    if (!m_menu) m_menu = new QMenu(this);
-    m_menu->addAction(action);
+    if (!Action)
+        return;
+
+    if (!MMenu)
+        MMenu = new QMenu(this);
+
+    MMenu->addAction(Action);
 }
 
 QRect RibbonSplitButton::mainRect() const
 {
-    return QRect(0, 0, width(), height() - 14);
+    return QRect(0, 0, width(), qMax(0, height() - kSplitArrowHeight));
 }
 
 QRect RibbonSplitButton::arrowRect() const
 {
-    return QRect(0, height() - 14, width(), 14);
+    return QRect(0, qMax(0, height() - kSplitArrowHeight), width(),
+                 qMin(kSplitArrowHeight, height()));
 }
 
-void RibbonSplitButton::mousePressEvent(QMouseEvent *e)
+void RibbonSplitButton::mousePressEvent(QMouseEvent *E)
 {
-    if (arrowRect().contains(e->pos())) {
-        m_arrowPressed = true;
+    if (E->button() == Qt::LeftButton && arrowRect().contains(E->pos())) {
+        MArrowPressed = true;
         update();
-    } else {
-        RibbonButton::mousePressEvent(e);
+        return;
     }
+
+    RibbonButton::mousePressEvent(E);
 }
 
-void RibbonSplitButton::mouseReleaseEvent(QMouseEvent *e)
+void RibbonSplitButton::mouseReleaseEvent(QMouseEvent *E)
 {
-    if (m_arrowPressed) {
-        m_arrowPressed = false;
+    if (MArrowPressed) {
+        const bool ShouldShowMenu =
+            MMenu && E->button() == Qt::LeftButton && arrowRect().contains(E->pos());
+        MArrowPressed = false;
         update();
-        if (m_menu) {
+
+        if (ShouldShowMenu) {
             emit menuAboutToShow();
-            m_menu->exec(mapToGlobal(QPoint(0, height())));
+            MMenu->popup(mapToGlobal(QPoint(0, height())));
         }
-    } else {
-        RibbonButton::mouseReleaseEvent(e);
-        if (mainRect().contains(e->pos()))
-            emit mainClicked();
+        return;
     }
+
+    RibbonButton::mouseReleaseEvent(E);
+    if (E->button() == Qt::LeftButton && mainRect().contains(E->pos()))
+        emit mainClicked();
 }
 
-void RibbonSplitButton::paintEvent(QPaintEvent *e)
+void RibbonSplitButton::paintEvent(QPaintEvent *E)
 {
-    RibbonButton::paintEvent(e);
-    QPainter p(this);
-    // 分隔线
-    QRect ar = arrowRect();
-    p.setPen(QColor(0xC0, 0xC0, 0xC0));
-    p.drawLine(ar.left(), ar.top(), ar.right(), ar.top());
-    // 下拉箭头
-    int cx = ar.center().x();
-    int cy = ar.center().y();
-    QPolygon arrow;
-    arrow << QPoint(cx - 4, cy - 2) << QPoint(cx + 4, cy - 2) << QPoint(cx, cy + 3);
-    p.setBrush(isEnabled() ? Qt::black : QColor(0xA0, 0xA0, 0xA0));
-    p.setPen(Qt::NoPen);
-    p.drawPolygon(arrow);
+    Q_UNUSED(E);
+
+    const auto &Theme = RibbonTheme::resolve(this);
+
+    QPainter P(this);
+    P.setRenderHint(QPainter::Antialiasing, false);
+
+    const QRect R  = rect();
+    const QRect Mr = mainRect();
+    const QRect Ar = arrowRect();
+
+    QColor Background = Qt::transparent;
+    QColor Border     = Theme.ButtonBorder;
+    QColor TextColor  = isEnabled() ? Theme.ButtonText : Theme.ButtonDisabledText;
+
+    if (MArrowPressed || isDown()) {
+        Background = Theme.ButtonPressBackground;
+        Border     = Theme.ButtonHoverBorder;
+    } else if (isChecked()) {
+        Background = Theme.ButtonCheckedBackground;
+        Border     = Theme.ButtonHoverBorder;
+    } else if (underMouse()) {
+        Background = Theme.ButtonHoverBackground;
+        Border     = Theme.ButtonHoverBorder;
+    }
+
+    if (Background.alpha() > 0 || Background != Qt::transparent)
+        P.fillRect(R.adjusted(0, 0, -1, -1), Background);
+
+    if (Border.alpha() > 0 && (Background != Qt::transparent || hasFocus())) {
+        P.setPen(Border);
+        P.drawRect(R.adjusted(0, 0, -1, -1));
+    }
+
+    P.setPen(TextColor);
+    P.setFont(Theme.ButtonFont);
+
+    const int IconSize = Theme.LargeIconSize;
+    const int IconX    = Mr.x() + (Mr.width() - IconSize) / 2;
+    const int IconY    = Mr.y() + Theme.Padding + 2;
+
+    if (!icon().isNull() && Mr.height() > 0) {
+        icon().paint(&P, IconX, IconY, IconSize, IconSize,
+                     Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+    }
+
+    QRect TextRect(Mr.x() + Theme.Padding,
+                   IconY + IconSize + Theme.Padding,
+                   Mr.width() - Theme.Padding * 2,
+                   qMax(0, Mr.bottom() - (IconY + IconSize + Theme.Padding) - Theme.Padding + 1));
+    P.drawText(TextRect, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, text());
+
+    if (Ar.height() > 0) {
+        P.setPen(Theme.GroupBorder);
+        P.drawLine(Ar.left(), Ar.top(), Ar.right(), Ar.top());
+    }
+
+    const int Cx = Ar.center().x();
+    const int Cy = Ar.center().y();
+    QPolygon Arrow;
+    Arrow << QPoint(Cx - 4, Cy - 2) << QPoint(Cx + 4, Cy - 2) << QPoint(Cx, Cy + 3);
+    P.setBrush(isEnabled() ? Theme.ButtonText : Theme.ButtonDisabledText);
+    P.setPen(Qt::NoPen);
+    P.drawPolygon(Arrow);
+
+    if (hasFocus()) {
+        QPen FocusPen(Theme.FocusBorder);
+        FocusPen.setStyle(Qt::DashLine);
+        P.setPen(FocusPen);
+        P.setBrush(Qt::NoBrush);
+        P.drawRect(R.adjusted(2, 2, -3, -3));
+    }
 }
 
 QSize RibbonSplitButton::sizeHint() const
 {
-    return QSize(56, 86);
+    QSize Size = RibbonButton::sizeHint();
+    Size.setHeight(Size.height() + kSplitArrowHeight);
+    return Size;
 }

@@ -1,14 +1,15 @@
 #include "RibbonBar.h"
-#include "RibbonTabBar.h"
-#include "RibbonPage.h"
 #include "RibbonApplicationButton.h"
+#include "RibbonPage.h"
+#include "RibbonTabBar.h"
 #include "RibbonTheme.h"
+#include <QMenu>
 #include <QPainter>
 #include <QResizeEvent>
 
 RibbonBar::RibbonBar(QWidget *parent) : QWidget(parent)
 {
-    setFixedHeight(FullHeight);
+    MTheme = RibbonTheme::defaultTheme();
     setupLayout();
 }
 
@@ -16,167 +17,226 @@ RibbonBar::~RibbonBar() = default;
 
 void RibbonBar::setupLayout()
 {
-    m_appButton = new RibbonApplicationButton(this);
-    m_appButton->setGeometry(0, 0, 60, TabBarHeight);
+    MAppButton = new RibbonApplicationButton(this);
+    MTabBar = new RibbonTabBar(this);
 
-    m_tabBar = new RibbonTabBar(this);
-    m_tabBar->setGeometry(60, 0, width() - 60, TabBarHeight);
+    MContentArea = new QWidget(this);
+    MContentArea->setAutoFillBackground(false);
 
-    m_contentArea = new QWidget(this);
-    m_contentArea->setGeometry(0, TabBarHeight, width(), ContentHeight);
-    m_contentArea->setAutoFillBackground(false);
-
-    connect(m_tabBar, &RibbonTabBar::currentChanged, this, [this](int idx) {
-        for (int i = 0; i < m_pages.size(); ++i)
-            m_pages[i]->setVisible(i == idx);
-        emit currentPageChanged(idx);
+    connect(MTabBar, &RibbonTabBar::currentChanged, this, [this](int Idx) {
+        updateContentVisibility();
+        emit currentPageChanged(Idx);
     });
 
-    connect(m_tabBar, &RibbonTabBar::tabDoubleClicked, this, [this](int) {
-        setMinimized(!m_minimized);
+    connect(MTabBar, &RibbonTabBar::tabDoubleClicked, this, [this](int) {
+        setMinimized(!MMinimized);
     });
+
+    relayout();
 }
 
-RibbonPage *RibbonBar::addPage(const QString &name)
+RibbonPage *RibbonBar::addPage(const QString &Name)
 {
-    auto *page = new RibbonPage(name, m_contentArea);
-    page->setGeometry(0, 0, m_contentArea->width(), ContentHeight);
-    page->setVisible(m_pages.isEmpty());
-    m_pages.append(page);
-    m_tabBar->addTab(name);
-    emit pageAdded(name);
-    return page;
+    return insertPage(MPages.size(), Name);
 }
 
-RibbonPage *RibbonBar::insertPage(int index, const QString &name)
+RibbonPage *RibbonBar::insertPage(int Index, const QString &Name)
 {
-    auto *page = new RibbonPage(name, m_contentArea);
-    page->setGeometry(0, 0, m_contentArea->width(), ContentHeight);
-    page->setVisible(false);
-    m_pages.insert(index, page);
-    m_tabBar->addTab(name); // simplified: append tab
-    emit pageAdded(name);
-    return page;
+    Index = qBound(0, Index, MPages.size());
+
+    auto *Page = new RibbonPage(Name, MContentArea);
+    Page->setVisible(false);
+    MPages.insert(Index, Page);
+    MTabBar->insertTab(Index, Name);
+
+    if (MTabBar->currentIndex() < 0)
+        MTabBar->setCurrentIndex(Index);
+
+    relayout();
+    updateContentVisibility();
+    emit pageAdded(Name);
+    return Page;
 }
 
-RibbonPage *RibbonBar::addContextualPage(const QString &name, const QColor &color)
+RibbonPage *RibbonBar::addContextualPage(const QString &Name, const QColor &Color)
 {
-    auto *page = new RibbonPage(name, m_contentArea);
-    page->setGeometry(0, 0, m_contentArea->width(), ContentHeight);
-    page->setContextual(true);
-    page->setContextualColor(color);
-    page->setVisible(false);
-    m_pages.append(page);
-    int idx = m_tabBar->addContextualTab(name, color);
-    Q_UNUSED(idx)
-    emit pageAdded(name);
-    return page;
+    auto *Page = new RibbonPage(Name, MContentArea);
+    Page->setContextual(true);
+    Page->setContextualColor(Color);
+    Page->setVisible(false);
+
+    MPages.append(Page);
+    MTabBar->addContextualTab(Name, Color);
+    relayout();
+    updateContentVisibility();
+    emit pageAdded(Name);
+    return Page;
 }
 
-void RibbonBar::removePage(int index)
+void RibbonBar::removePage(int Index)
 {
-    if (index < 0 || index >= m_pages.size()) return;
-    QString name = m_pages[index]->name();
-    m_pages[index]->deleteLater();
-    m_pages.removeAt(index);
-    m_tabBar->removeTab(index);
-    emit pageRemoved(name);
+    if (Index < 0 || Index >= MPages.size())
+        return;
+
+    const QString Name = MPages[Index]->name();
+    MPages[Index]->deleteLater();
+    MPages.removeAt(Index);
+    MTabBar->removeTab(Index);
+    relayout();
+    updateContentVisibility();
+    emit pageRemoved(Name);
 }
 
-RibbonPage *RibbonBar::page(int index) const
+RibbonPage *RibbonBar::page(int Index) const
 {
-    if (index < 0 || index >= m_pages.size()) return nullptr;
-    return m_pages[index];
+    if (Index < 0 || Index >= MPages.size())
+        return nullptr;
+
+    return MPages[Index];
 }
 
-RibbonPage *RibbonBar::pageByName(const QString &name) const
+RibbonPage *RibbonBar::pageByName(const QString &Name) const
 {
-    for (auto *p : m_pages)
-        if (p->name() == name) return p;
+    for (auto *P : MPages) {
+        if (P->name() == Name)
+            return P;
+    }
+
     return nullptr;
 }
 
-int RibbonBar::pageCount() const { return m_pages.size(); }
+int RibbonBar::pageCount() const { return MPages.size(); }
 
-int RibbonBar::currentIndex() const { return m_tabBar->currentIndex(); }
+int RibbonBar::currentIndex() const { return MTabBar->currentIndex(); }
 
-void RibbonBar::setCurrentIndex(int index)
+void RibbonBar::setCurrentIndex(int Index)
 {
-    m_tabBar->setCurrentIndex(index);
+    MTabBar->setCurrentIndex(Index);
 }
 
 RibbonPage *RibbonBar::currentPage() const
 {
-    return page(m_tabBar->currentIndex());
+    return page(MTabBar->currentIndex());
 }
 
-void RibbonBar::showContextualPage(const QString &name)
+void RibbonBar::showContextualPage(const QString &Name)
 {
-    for (int i = 0; i < m_pages.size(); ++i) {
-        if (m_pages[i]->name() == name && m_pages[i]->isContextual()) {
-            m_tabBar->setTabVisible(i, true);
-            m_tabBar->setCurrentIndex(i);
+    for (int I = 0; I < MPages.size(); ++I) {
+        if (MPages[I]->name() == Name && MPages[I]->isContextual()) {
+            MTabBar->setTabVisible(I, true);
+            MTabBar->setCurrentIndex(I);
+            updateContentVisibility();
             break;
         }
     }
 }
 
-void RibbonBar::hideContextualPage(const QString &name)
+void RibbonBar::hideContextualPage(const QString &Name)
 {
-    for (int i = 0; i < m_pages.size(); ++i) {
-        if (m_pages[i]->name() == name && m_pages[i]->isContextual()) {
-            m_tabBar->setTabVisible(i, false);
-            if (m_tabBar->currentIndex() == i)
-                m_tabBar->setCurrentIndex(0);
+    for (int I = 0; I < MPages.size(); ++I) {
+        if (MPages[I]->name() == Name && MPages[I]->isContextual()) {
+            MTabBar->setTabVisible(I, false);
+            const int Fallback = MTabBar->firstVisibleTab();
+            if (Fallback >= 0)
+                MTabBar->setCurrentIndex(Fallback);
+            updateContentVisibility();
             break;
         }
     }
 }
 
-bool RibbonBar::isMinimized() const { return m_minimized; }
+bool RibbonBar::isMinimized() const { return MMinimized; }
 
-void RibbonBar::setMinimized(bool minimized)
+void RibbonBar::setMinimized(bool Minimized)
 {
-    if (m_minimized == minimized) return;
-    m_minimized = minimized;
+    if (MMinimized == Minimized)
+        return;
+
+    MMinimized = Minimized;
+    relayout();
     updateContentVisibility();
-    setFixedHeight(minimized ? TabBarHeight : FullHeight);
-    emit minimizedChanged(minimized);
+    emit minimizedChanged(Minimized);
+}
+
+void RibbonBar::applyTheme(RibbonTheme *Theme)
+{
+    MTheme = Theme ? Theme : RibbonTheme::defaultTheme();
+    MTheme->apply(this);
+    relayout();
+    updateContentVisibility();
+    update();
+}
+
+RibbonTheme *RibbonBar::currentTheme() const { return MTheme; }
+
+RibbonApplicationButton *RibbonBar::applicationButton() const { return MAppButton; }
+
+void RibbonBar::setApplicationMenu(QMenu *Menu)
+{
+    MAppButton->setMenu(Menu);
+}
+
+QMenu *RibbonBar::applicationMenu() const
+{
+    return MAppButton->menu();
+}
+
+void RibbonBar::setApplicationButtonText(const QString &Text)
+{
+    MAppButton->setText(Text);
+    MAppButton->update();
+}
+
+QString RibbonBar::applicationButtonText() const
+{
+    return MAppButton->text();
+}
+
+void RibbonBar::relayout()
+{
+    const auto &Theme = currentTheme()->data();
+    const int TotalHeight = MMinimized ? Theme.TabHeight : Theme.TabHeight + Theme.ContentHeight;
+
+    setFixedHeight(TotalHeight);
+    MAppButton->setGeometry(0, 0, Theme.ApplicationButtonWidth, Theme.TabHeight);
+    MTabBar->setGeometry(Theme.ApplicationButtonWidth, 0,
+                         qMax(0, width() - Theme.ApplicationButtonWidth),
+                         Theme.TabHeight);
+    MContentArea->setGeometry(0, Theme.TabHeight, width(), Theme.ContentHeight);
+
+    for (auto *Pg : MPages)
+        Pg->setGeometry(0, 0, MContentArea->width(), Theme.ContentHeight);
 }
 
 void RibbonBar::updateContentVisibility()
 {
-    m_contentArea->setVisible(!m_minimized);
+    const int Current = MTabBar->currentIndex();
+    MContentArea->setVisible(!MMinimized);
+
+    for (int I = 0; I < MPages.size(); ++I) {
+        const bool Visible = !MMinimized && I == Current && MTabBar->isTabVisible(I);
+        MPages[I]->setVisible(Visible);
+    }
 }
-
-void RibbonBar::applyTheme(RibbonTheme *theme)
-{
-    m_theme = theme;
-    if (theme) theme->apply(this);
-    update();
-}
-
-RibbonTheme *RibbonBar::currentTheme() const { return m_theme; }
-
-RibbonApplicationButton *RibbonBar::applicationButton() const { return m_appButton; }
 
 void RibbonBar::paintEvent(QPaintEvent *)
 {
-    QPainter p(this);
-    p.fillRect(QRect(0, 0, width(), TabBarHeight), QColor(0x2B, 0x57, 0x9A));
-    p.fillRect(QRect(0, TabBarHeight, width(), ContentHeight), QColor(0xF0, 0xF0, 0xF0));
+    const auto &Theme = currentTheme()->data();
+
+    QPainter P(this);
+    P.fillRect(QRect(0, 0, width(), Theme.TabHeight), Theme.TabBarBackground);
+    if (!MMinimized)
+        P.fillRect(QRect(0, Theme.TabHeight, width(), Theme.ContentHeight), Theme.ContentBackground);
 }
 
 void RibbonBar::resizeEvent(QResizeEvent *e)
 {
     QWidget::resizeEvent(e);
-    m_tabBar->setGeometry(60, 0, width() - 60, TabBarHeight);
-    m_contentArea->setGeometry(0, TabBarHeight, width(), ContentHeight);
-    for (auto *pg : m_pages)
-        pg->resize(m_contentArea->width(), ContentHeight);
+    relayout();
 }
 
 QSize RibbonBar::sizeHint() const
 {
-    return QSize(800, m_minimized ? TabBarHeight : FullHeight);
+    const auto &Theme = currentTheme()->data();
+    return QSize(900, MMinimized ? Theme.TabHeight : Theme.TabHeight + Theme.ContentHeight);
 }

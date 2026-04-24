@@ -1,7 +1,8 @@
 #pragma once
-#include <QWidget>
-#include <QList>
 #include <QColor>
+#include <QList>
+#include <QString>
+#include <QWidget>
 
 class RibbonGroup;
 
@@ -9,31 +10,32 @@ class RibbonPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit RibbonPage(const QString &name, QWidget *parent = nullptr);
+    explicit RibbonPage(const QString &Name, QWidget *parent = nullptr);
 
     QString name() const;
-    void    setName(const QString &name);
+    void    setName(const QString &Name);
 
-    RibbonGroup *addGroup(const QString &title);
-    RibbonGroup *insertGroup(int index, const QString &title);
-    void         removeGroup(RibbonGroup *group);
-    RibbonGroup *group(int index) const;
+    RibbonGroup *addGroup(const QString &Title);
+    RibbonGroup *insertGroup(int Index, const QString &Title);
+    void         removeGroup(RibbonGroup *Group);
+    RibbonGroup *group(int Index) const;
+    RibbonGroup *groupByTitle(const QString &Title) const;
     int          groupCount() const;
 
     bool   isContextual() const;
-    void   setContextual(bool contextual);
+    void   setContextual(bool Contextual);
     QColor contextualColor() const;
-    void   setContextualColor(const QColor &color);
+    void   setContextualColor(const QColor &Color);
 
 protected:
-    void resizeEvent(QResizeEvent *e) override;
-    void paintEvent(QPaintEvent *e) override;
+    void resizeEvent(QResizeEvent *E) override;
+    void paintEvent(QPaintEvent *E) override;
 
 private:
-    QString              m_name;
-    QList<RibbonGroup *> m_groups;
-    bool                 m_contextual = false;
-    QColor               m_contextualColor;
+    QString              MName;
+    QList<RibbonGroup *> MGroups;
+    bool                 MContextual = false;
+    QColor               MContextualColor;
 
     void relayout();
 };

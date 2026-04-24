@@ -1,30 +1,37 @@
 #pragma once
 #include <QAbstractButton>
 #include <QIcon>
+#include <QPointer>
 #include <QString>
+
+class QAction;
 
 class RibbonButton : public QAbstractButton {
     Q_OBJECT
     Q_PROPERTY(ButtonStyle buttonStyle READ buttonStyle WRITE setButtonStyle)
+    Q_PROPERTY(QString shortcutKey READ shortcutKey WRITE setShortcutKey)
 
 public:
     enum class ButtonStyle {
-        LargeIcon,  // 32x32 图标 + 文字在下方
-        SmallIcon,  // 16x16 图标 + 文字在右侧
-        IconOnly    // 仅图标，无文字
+        LargeIcon,
+        SmallIcon,
+        IconOnly
     };
     Q_ENUM(ButtonStyle)
 
     explicit RibbonButton(QWidget *parent = nullptr);
-    RibbonButton(const QIcon &icon, const QString &text,
-                 ButtonStyle style = ButtonStyle::LargeIcon,
+    RibbonButton(const QIcon &Icon, const QString &Text,
+                 ButtonStyle Style = ButtonStyle::LargeIcon,
                  QWidget *parent = nullptr);
 
     ButtonStyle buttonStyle() const;
-    void        setButtonStyle(ButtonStyle style);
+    void        setButtonStyle(ButtonStyle Style);
 
-    void    setShortcutKey(const QString &keyHint);
+    void    setShortcutKey(const QString &KeyHint);
     QString shortcutKey() const;
+
+    QAction *action() const;
+    void     setAction(QAction *Action);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -33,12 +40,15 @@ signals:
     void hovered();
 
 protected:
-    void paintEvent(QPaintEvent *e) override;
-    void enterEvent(QEvent *e) override;
-    void leaveEvent(QEvent *e) override;
+    void paintEvent(QPaintEvent *E) override;
+    void enterEvent(QEvent *E) override;
+    void leaveEvent(QEvent *E) override;
 
 private:
-    ButtonStyle m_style   = ButtonStyle::LargeIcon;
-    QString     m_shortcutKey;
-    bool        m_hovered = false;
+    ButtonStyle       MStyle   = ButtonStyle::LargeIcon;
+    QString           MShortcutKey;
+    bool              MHovered = false;
+    QPointer<QAction> MAction;
+
+    void syncFromAction();
 };

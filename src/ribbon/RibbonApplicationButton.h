@@ -10,21 +10,21 @@ public:
     explicit RibbonApplicationButton(QWidget *parent = nullptr);
 
     QMenu *menu() const;
-    void   setMenu(QMenu *menu);
+    void   setMenu(QMenu *Menu);
 
-    void            addQuickAccessAction(QAction *action);
-    void            removeQuickAccessAction(QAction *action);
+    void            addQuickAccessAction(QAction *Action);
+    void            removeQuickAccessAction(QAction *Action);
     QList<QAction *> quickAccessActions() const;
 
 signals:
     void menuRequested();
 
 protected:
-    void paintEvent(QPaintEvent *e) override;
-    void mousePressEvent(QMouseEvent *e) override;
+    void paintEvent(QPaintEvent *E) override;
+    void mousePressEvent(QMouseEvent *E) override;
     QSize sizeHint() const override;
 
 private:
-    QMenu           *m_menu = nullptr;
-    QList<QAction *> m_quickActions;
+    QMenu           *MMenu = nullptr;
+    QList<QAction *> MQuickActions;
 };

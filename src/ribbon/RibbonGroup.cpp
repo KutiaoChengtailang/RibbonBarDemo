@@ -1,148 +1,294 @@
 #include "RibbonGroup.h"
 #include "RibbonButton.h"
+#include "RibbonSplitButton.h"
+#include "RibbonTheme.h"
+#include <QAction>
+#include <QMouseEvent>
 #include <QPainter>
-#include <QHBoxLayout>
 
-RibbonGroup::RibbonGroup(const QString &title, QWidget *parent)
-    : QWidget(parent), m_title(title) {}
-
-QString RibbonGroup::title() const { return m_title; }
-void RibbonGroup::setTitle(const QString &title) { m_title = title; update(); }
-
-RibbonButton *RibbonGroup::addLargeButton(const QIcon &icon, const QString &text,
-                                          const QString &tooltip)
+RibbonGroup::RibbonGroup(const QString &Title, QWidget *parent)
+    : QWidget(parent), MTitle(Title)
 {
-    auto *btn = new RibbonButton(icon, text, RibbonButton::ButtonStyle::LargeIcon, this);
-    if (!tooltip.isEmpty()) btn->setToolTip(tooltip);
-    m_widgets.append(btn);
-    relayout();
-    return btn;
+    setAutoFillBackground(false);
 }
 
-RibbonButton *RibbonGroup::addSmallButton(const QIcon &icon, const QString &text,
-                                          const QString &tooltip)
+QString RibbonGroup::title() const { return MTitle; }
+
+void RibbonGroup::setTitle(const QString &Title)
 {
-    auto *btn = new RibbonButton(icon, text, RibbonButton::ButtonStyle::SmallIcon, this);
-    if (!tooltip.isEmpty()) btn->setToolTip(tooltip);
-    m_widgets.append(btn);
-    relayout();
-    return btn;
+    if (MTitle == Title)
+        return;
+
+    MTitle = Title;
+    update();
 }
 
-void RibbonGroup::addWidget(QWidget *widget)
+RibbonButton *RibbonGroup::addLargeButton(const QIcon &Icon, const QString &Text,
+                                          const QString &Tooltip)
 {
-    widget->setParent(this);
-    m_widgets.append(widget);
-    relayout();
+    auto *Btn = new RibbonButton(Icon, Text, RibbonButton::ButtonStyle::LargeIcon, this);
+    if (!Tooltip.isEmpty())
+        Btn->setToolTip(Tooltip);
+
+    appendItem(Btn, ItemKind::Large);
+    return Btn;
+}
+
+RibbonButton *RibbonGroup::addSmallButton(const QIcon &Icon, const QString &Text,
+                                          const QString &Tooltip)
+{
+    auto *Btn = new RibbonButton(Icon, Text, RibbonButton::ButtonStyle::SmallIcon, this);
+    if (!Tooltip.isEmpty())
+        Btn->setToolTip(Tooltip);
+
+    appendItem(Btn, ItemKind::Small);
+    return Btn;
+}
+
+RibbonButton *RibbonGroup::addLargeAction(QAction *Action)
+{
+    auto *Button = addLargeButton(Action ? Action->icon() : QIcon(),
+                                  Action ? Action->text() : QString(),
+                                  Action ? Action->toolTip() : QString());
+    Button->setAction(Action);
+    return Button;
+}
+
+RibbonButton *RibbonGroup::addSmallAction(QAction *Action)
+{
+    auto *Button = addSmallButton(Action ? Action->icon() : QIcon(),
+                                  Action ? Action->text() : QString(),
+                                  Action ? Action->toolTip() : QString());
+    Button->setAction(Action);
+    return Button;
+}
+
+RibbonSplitButton *RibbonGroup::addLargeSplitButton(QAction *Action, QMenu *Menu)
+{
+    auto *Button = new RibbonSplitButton(Action ? Action->icon() : QIcon(),
+                                         Action ? Action->text() : QString(),
+                                         this);
+    Button->setMenu(Menu);
+    Button->setAction(Action);
+    appendItem(Button, ItemKind::Large);
+    return Button;
+}
+
+void RibbonGroup::addWidget(QWidget *Widget)
+{
+    if (!Widget)
+        return;
+
+    appendItem(Widget, ItemKind::Custom);
+}
+
+void RibbonGroup::addLargeWidget(QWidget *Widget)
+{
+    if (!Widget)
+        return;
+
+    appendItem(Widget, ItemKind::LargeCustom);
 }
 
 void RibbonGroup::addSeparator()
 {
-    auto *sep = new QWidget(this);
-    sep->setFixedWidth(6);
-    sep->setObjectName("RibbonSeparator");
-    m_widgets.append(sep);
+    auto *Sep = new QWidget(this);
+    Sep->setFixedWidth(RibbonTheme::resolve(this).SeparatorWidth);
+    Sep->setObjectName("RibbonSeparator");
+    appendItem(Sep, ItemKind::Separator);
+}
+
+void RibbonGroup::setColumnCount(int Cols)
+{
+    const int Normalized = qMax(1, Cols);
+    if (MColumnCount == Normalized)
+        return;
+
+    MColumnCount = Normalized;
     relayout();
 }
 
-void RibbonGroup::setColumnCount(int cols) { m_columnCount = cols; relayout(); }
-int  RibbonGroup::columnCount() const { return m_columnCount; }
-bool RibbonGroup::isCollapsed() const { return m_collapsed; }
+int RibbonGroup::columnCount() const { return MColumnCount; }
+bool RibbonGroup::isCollapsed() const { return MCollapsed; }
 
-void RibbonGroup::setCollapsed(bool collapsed)
+void RibbonGroup::setCollapsed(bool Collapsed)
 {
-    m_collapsed = collapsed;
-    for (auto *w : m_widgets) w->setVisible(!collapsed);
+    if (MCollapsed == Collapsed)
+        return;
+
+    MCollapsed = Collapsed;
+    for (const auto &Item : MItems) {
+        if (Item.Widget)
+            Item.Widget->setVisible(!Collapsed);
+    }
+
     updateGeometry();
     update();
 }
 
 void RibbonGroup::relayout()
 {
-    // 简单水平排列：大按钮直接并排，小按钮每列最多 m_columnCount 行
-    int x = Padding;
-    int contentH = sizeHint().height() - TitleBarHeight - Padding * 2;
+    const auto &Theme = RibbonTheme::resolve(this);
+    const int Rows = qMax(1, MColumnCount);
 
-    // 分两组：大按钮和小按钮列
-    QList<QWidget *> largeWidgets, smallWidgets;
-    for (auto *w : m_widgets) {
-        auto *btn = qobject_cast<RibbonButton *>(w);
-        if (btn && btn->buttonStyle() == RibbonButton::ButtonStyle::LargeIcon)
-            largeWidgets.append(w);
-        else
-            smallWidgets.append(w);
-    }
+    if (MCollapsed)
+        return;
 
-    for (auto *w : largeWidgets) {
-        w->move(x, Padding);
-        w->resize(w->sizeHint());
-        x += w->sizeHint().width() + Padding;
-    }
+    const int ContentHeight = qMax(0, height() - Theme.GroupTitleHeight - Theme.Padding * 2);
+    int X = Theme.Padding;
 
-    int smallH = (contentH - Padding * (m_columnCount - 1)) / m_columnCount;
-    // 预计算统一列宽（取所有小按钮中最大宽度）
-    int colW = 0;
-    for (auto *w : smallWidgets)
-        if (w->objectName() != "RibbonSeparator")
-            colW = qMax(colW, w->sizeHint().width());
+    QList<QWidget *> BufferedSmallItems;
+    auto FlushSmallItems = [&]() {
+        if (BufferedSmallItems.isEmpty())
+            return;
 
-    int row = 0;
-    int colX = x;
-    for (auto *w : smallWidgets) {
-        if (w->objectName() == "RibbonSeparator") {
-            colX += 6;
-            row = 0;
-            continue;
+        int ColumnWidth = 0;
+        for (auto *Widget : BufferedSmallItems)
+            ColumnWidth = qMax(ColumnWidth, Widget->sizeHint().width());
+
+        ColumnWidth = qMax(ColumnWidth, Theme.SmallButtonMinWidth);
+
+        int Row = 0;
+        int ColX = X;
+        for (auto *Widget : BufferedSmallItems) {
+            const int Y = Theme.Padding + Row * (Theme.SmallButtonHeight + Theme.Padding);
+            Widget->setGeometry(ColX, Y, ColumnWidth, Theme.SmallButtonHeight);
+
+            ++Row;
+            if (Row >= Rows) {
+                Row = 0;
+                ColX += ColumnWidth + Theme.Padding;
+            }
         }
-        int y = Padding + row * (smallH + Padding);
-        w->move(colX, y);
-        w->resize(colW, smallH);
-        row++;
-        if (row >= m_columnCount) { row = 0; colX += colW + Padding; }
+
+        const int ColumnsUsed = (BufferedSmallItems.size() + Rows - 1) / Rows;
+        X += ColumnsUsed * (ColumnWidth + Theme.Padding);
+        BufferedSmallItems.clear();
+    };
+
+    for (const auto &Item : MItems) {
+        if (!Item.Widget)
+            continue;
+
+        switch (Item.Kind) {
+        case ItemKind::Small:
+            BufferedSmallItems.append(Item.Widget);
+            break;
+        case ItemKind::Separator:
+            FlushSmallItems();
+            Item.Widget->setGeometry(X, Theme.Padding, Theme.SeparatorWidth, ContentHeight);
+            X += Theme.SeparatorWidth + Theme.Padding;
+            break;
+        case ItemKind::Large:
+        case ItemKind::LargeCustom:
+        case ItemKind::Custom: {
+            FlushSmallItems();
+            const QSize Preferred = Item.Widget->sizeHint();
+            const int WidgetWidth = qMax(Preferred.width(), Theme.GroupMinWidth);
+            const int WidgetHeight = (Item.Kind == ItemKind::Custom)
+                                         ? qMin(Preferred.height() > 0 ? Preferred.height() : ContentHeight, ContentHeight)
+                                         : ContentHeight;
+            const int Y = Theme.Padding + (ContentHeight - WidgetHeight) / 2;
+            Item.Widget->setGeometry(X, Y, WidgetWidth, WidgetHeight);
+            X += WidgetWidth + Theme.Padding;
+            break;
+        }
+        }
     }
 
+    FlushSmallItems();
     updateGeometry();
     update();
 }
 
+void RibbonGroup::appendItem(QWidget *Widget, ItemKind Kind)
+{
+    Widget->setParent(this);
+    Widget->show();
+    LayoutItem Item;
+    Item.Widget = Widget;
+    Item.Kind = Kind;
+    MItems.append(Item);
+    relayout();
+}
+
+int RibbonGroup::measuredWidth() const
+{
+    const auto &Theme = RibbonTheme::resolve(this);
+    const int Rows = qMax(1, MColumnCount);
+    int Width = Theme.Padding;
+    int BufferedSmallCount = 0;
+    int BufferedSmallWidth = 0;
+
+    auto FlushSmallItems = [&]() {
+        if (BufferedSmallCount == 0)
+            return;
+
+        const int ColumnsUsed = (BufferedSmallCount + Rows - 1) / Rows;
+        Width += ColumnsUsed * (qMax(BufferedSmallWidth, Theme.SmallButtonMinWidth) + Theme.Padding);
+        BufferedSmallCount = 0;
+        BufferedSmallWidth = 0;
+    };
+
+    for (const auto &Item : MItems) {
+        if (!Item.Widget)
+            continue;
+
+        switch (Item.Kind) {
+        case ItemKind::Small:
+            ++BufferedSmallCount;
+            BufferedSmallWidth = qMax(BufferedSmallWidth, Item.Widget->sizeHint().width());
+            break;
+        case ItemKind::Separator:
+            FlushSmallItems();
+            Width += Theme.SeparatorWidth + Theme.Padding;
+            break;
+        case ItemKind::Large:
+        case ItemKind::LargeCustom:
+        case ItemKind::Custom:
+            FlushSmallItems();
+            Width += qMax(Item.Widget->sizeHint().width(), Theme.GroupMinWidth) + Theme.Padding;
+            break;
+        }
+    }
+
+    FlushSmallItems();
+    return Width;
+}
+
 void RibbonGroup::paintEvent(QPaintEvent *)
 {
-    QPainter p(this);
-    QRect r = rect();
+    const auto &Theme = RibbonTheme::resolve(this);
 
-    // 右侧分隔线
-    p.setPen(QColor(0xC8, 0xC8, 0xC8));
-    p.drawLine(r.right(), r.top() + 4, r.right(), r.bottom() - TitleBarHeight - 4);
+    QPainter P(this);
+    const QRect R = rect();
 
-    // 底部标题栏
-    QRect titleRect(0, r.height() - TitleBarHeight, r.width(), TitleBarHeight);
-    p.setPen(QColor(0x60, 0x60, 0x60));
-    p.setFont(QFont("Segoe UI", 7));
-    p.drawText(titleRect, Qt::AlignCenter, m_title);
+    P.setPen(Theme.GroupBorder);
+    P.drawLine(R.right(), R.top() + Theme.Padding,
+               R.right(), R.bottom() - Theme.GroupTitleHeight - Theme.Padding);
+
+    QRect TitleRect(0, R.height() - Theme.GroupTitleHeight, R.width(), Theme.GroupTitleHeight);
+    P.setPen(Theme.GroupTitleText);
+    P.setFont(Theme.GroupTitleFont);
+    P.drawText(TitleRect, Qt::AlignCenter, MTitle);
+}
+
+void RibbonGroup::mousePressEvent(QMouseEvent *E)
+{
+    if (E->button() == Qt::LeftButton)
+        emit groupClicked(MTitle);
+
+    QWidget::mousePressEvent(E);
 }
 
 QSize RibbonGroup::sizeHint() const
 {
-    if (m_collapsed) return QSize(40, 92);
+    const auto &Theme = RibbonTheme::resolve(this);
 
-    int w = Padding;
-    for (auto *widget : m_widgets) {
-        auto *btn = qobject_cast<RibbonButton *>(widget);
-        if (btn && btn->buttonStyle() == RibbonButton::ButtonStyle::LargeIcon)
-            w += btn->sizeHint().width() + Padding;
-        else if (widget->objectName() == "RibbonSeparator")
-            w += 6;
-    }
-    // 小按钮列宽估算
-    int smallColW = 0;
-    for (auto *widget : m_widgets) {
-        auto *btn = qobject_cast<RibbonButton *>(widget);
-        if (btn && btn->buttonStyle() != RibbonButton::ButtonStyle::LargeIcon)
-            smallColW = qMax(smallColW, btn->sizeHint().width());
-    }
-    if (smallColW > 0) w += smallColW + Padding;
+    if (MCollapsed)
+        return QSize(Theme.GroupMinWidth, Theme.ContentHeight);
 
-    return QSize(qMax(w, m_columnCount > 0 ? 60 : 40), 92);
+    return QSize(qMax(measuredWidth(), Theme.GroupMinWidth), Theme.ContentHeight);
 }
 
 QSize RibbonGroup::minimumSizeHint() const { return sizeHint(); }

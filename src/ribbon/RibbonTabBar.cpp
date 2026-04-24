@@ -1,141 +1,261 @@
 #include "RibbonTabBar.h"
-#include <QPainter>
-#include <QMouseEvent>
+#include "RibbonTheme.h"
 #include <QFontMetrics>
+#include <QMouseEvent>
+#include <QPainter>
 
 RibbonTabBar::RibbonTabBar(QWidget *parent) : QWidget(parent)
 {
-    setFixedHeight(TabHeight);
+    setCursor(Qt::ArrowCursor);
 }
 
-int RibbonTabBar::addTab(const QString &name)
+int RibbonTabBar::addTab(const QString &Name)
 {
-    RibbonTabInfo info;
-    info.name = name;
-    m_tabs.append(info);
+    return insertTab(MTabs.size(), Name);
+}
+
+int RibbonTabBar::insertTab(int Index, const QString &Name)
+{
+    RibbonTabInfo Info;
+    Info.Name = Name;
+
+    Index = normalizedInsertIndex(Index);
+    MTabs.insert(Index, Info);
+
+    if (MCurrentIndex < 0)
+        MCurrentIndex = Index;
+    else if (Index <= MCurrentIndex)
+        ++MCurrentIndex;
+
     update();
-    return m_tabs.size() - 1;
+    return Index;
 }
 
-int RibbonTabBar::addContextualTab(const QString &name, const QColor &color)
+int RibbonTabBar::addContextualTab(const QString &Name, const QColor &Color)
 {
-    RibbonTabInfo info;
-    info.name            = name;
-    info.contextual      = true;
-    info.contextualColor = color;
-    info.visible         = false; // 默认隐藏，由外部控制显示
-    m_tabs.append(info);
+    return insertContextualTab(MTabs.size(), Name, Color);
+}
+
+int RibbonTabBar::insertContextualTab(int Index, const QString &Name, const QColor &Color)
+{
+    RibbonTabInfo Info;
+    Info.Name            = Name;
+    Info.Contextual      = true;
+    Info.ContextualColor = Color;
+    Info.Visible         = false;
+
+    Index = normalizedInsertIndex(Index);
+    MTabs.insert(Index, Info);
+
+    if (MCurrentIndex >= 0 && Index <= MCurrentIndex)
+        ++MCurrentIndex;
+
     update();
-    return m_tabs.size() - 1;
+    return Index;
 }
 
-void RibbonTabBar::removeTab(int index)
+void RibbonTabBar::removeTab(int Index)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
-    m_tabs.removeAt(index);
-    if (m_currentIndex >= m_tabs.size())
-        m_currentIndex = qMax(0, m_tabs.size() - 1);
-    update();
-}
+    if (Index < 0 || Index >= MTabs.size())
+        return;
 
-void RibbonTabBar::setTabVisible(int index, bool visible)
-{
-    if (index < 0 || index >= m_tabs.size()) return;
-    m_tabs[index].visible = visible;
-    update();
-}
+    const bool RemovedCurrent = (Index == MCurrentIndex);
+    MTabs.removeAt(Index);
 
-int RibbonTabBar::currentIndex() const { return m_currentIndex; }
-
-void RibbonTabBar::setCurrentIndex(int index)
-{
-    if (index == m_currentIndex || index < 0 || index >= m_tabs.size()) return;
-    m_currentIndex = index;
-    update();
-    emit currentChanged(index);
-}
-
-QString RibbonTabBar::tabName(int index) const
-{
-    if (index < 0 || index >= m_tabs.size()) return {};
-    return m_tabs[index].name;
-}
-
-int RibbonTabBar::tabCount() const { return m_tabs.size(); }
-
-QRect RibbonTabBar::tabRect(int index) const
-{
-    QFont f("Segoe UI", 9);
-    QFontMetrics fm(f);
-    int x = 0;
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (!m_tabs[i].visible) continue;
-        int w = fm.horizontalAdvance(m_tabs[i].name) + TabPadding * 2;
-        if (i == index) return QRect(x, 0, w, TabHeight);
-        x += w;
+    if (MTabs.isEmpty()) {
+        MCurrentIndex = -1;
+    } else if (RemovedCurrent) {
+        const int Fallback = nextVisibleTabFrom(qMin(Index, MTabs.size() - 1));
+        if (MCurrentIndex != Fallback) {
+            MCurrentIndex = Fallback;
+            emit currentChanged(MCurrentIndex);
+        }
+    } else if (Index < MCurrentIndex) {
+        --MCurrentIndex;
     }
+
+    update();
+}
+
+void RibbonTabBar::setTabVisible(int Index, bool Visible)
+{
+    if (Index < 0 || Index >= MTabs.size())
+        return;
+
+    if (MTabs[Index].Visible == Visible)
+        return;
+
+    MTabs[Index].Visible = Visible;
+
+    if (!Visible && Index == MCurrentIndex) {
+        const int Fallback = nextVisibleTabFrom(Index);
+        if (Fallback != MCurrentIndex) {
+            MCurrentIndex = Fallback;
+            emit currentChanged(MCurrentIndex);
+        }
+    } else if (Visible && MCurrentIndex < 0) {
+        MCurrentIndex = Index;
+        emit currentChanged(MCurrentIndex);
+    }
+
+    update();
+}
+
+bool RibbonTabBar::isTabVisible(int Index) const
+{
+    return Index >= 0 && Index < MTabs.size() && MTabs[Index].Visible;
+}
+
+int RibbonTabBar::currentIndex() const { return MCurrentIndex; }
+
+void RibbonTabBar::setCurrentIndex(int Index)
+{
+    if (Index < 0 || Index >= MTabs.size() || !MTabs[Index].Visible || Index == MCurrentIndex)
+        return;
+
+    MCurrentIndex = Index;
+    update();
+    emit currentChanged(Index);
+}
+
+QString RibbonTabBar::tabName(int Index) const
+{
+    if (Index < 0 || Index >= MTabs.size())
+        return {};
+
+    return MTabs[Index].Name;
+}
+
+int RibbonTabBar::tabCount() const { return MTabs.size(); }
+
+int RibbonTabBar::firstVisibleTab() const
+{
+    for (int I = 0; I < MTabs.size(); ++I) {
+        if (MTabs[I].Visible)
+            return I;
+    }
+
+    return -1;
+}
+
+QRect RibbonTabBar::tabRect(int Index) const
+{
+    const auto &Theme = RibbonTheme::resolve(this);
+    QFontMetrics Fm(Theme.TabFont);
+    int X = 0;
+
+    for (int I = 0; I < MTabs.size(); ++I) {
+        if (!MTabs[I].Visible)
+            continue;
+
+        const int W = Fm.horizontalAdvance(MTabs[I].Name) + Theme.TabPadding * 2;
+        if (I == Index)
+            return QRect(X, 0, W, Theme.TabHeight);
+
+        X += W;
+    }
+
     return {};
 }
 
-int RibbonTabBar::tabAtPos(const QPoint &pos) const
+int RibbonTabBar::tabAtPos(const QPoint &Pos) const
 {
-    QFont f("Segoe UI", 9);
-    QFontMetrics fm(f);
-    int x = 0;
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (!m_tabs[i].visible) continue;
-        int w = fm.horizontalAdvance(m_tabs[i].name) + TabPadding * 2;
-        if (QRect(x, 0, w, TabHeight).contains(pos)) return i;
-        x += w;
+    const auto &Theme = RibbonTheme::resolve(this);
+    QFontMetrics Fm(Theme.TabFont);
+    int X = 0;
+
+    for (int I = 0; I < MTabs.size(); ++I) {
+        if (!MTabs[I].Visible)
+            continue;
+
+        const int W = Fm.horizontalAdvance(MTabs[I].Name) + Theme.TabPadding * 2;
+        if (QRect(X, 0, W, Theme.TabHeight).contains(Pos))
+            return I;
+
+        X += W;
     }
+
+    return -1;
+}
+
+int RibbonTabBar::normalizedInsertIndex(int Index) const
+{
+    if (Index < 0)
+        return 0;
+    if (Index > MTabs.size())
+        return MTabs.size();
+    return Index;
+}
+
+int RibbonTabBar::nextVisibleTabFrom(int Index) const
+{
+    if (MTabs.isEmpty())
+        return -1;
+
+    for (int I = Index; I < MTabs.size(); ++I) {
+        if (MTabs[I].Visible)
+            return I;
+    }
+
+    for (int I = Index - 1; I >= 0; --I) {
+        if (MTabs[I].Visible)
+            return I;
+    }
+
     return -1;
 }
 
 void RibbonTabBar::paintEvent(QPaintEvent *)
 {
-    QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing);
+    const auto &Theme = RibbonTheme::resolve(this);
 
-    // 背景
-    p.fillRect(rect(), QColor(0x2B, 0x57, 0x9A));
+    QPainter P(this);
+    P.fillRect(rect(), Theme.TabBarBackground);
+    P.setFont(Theme.TabFont);
 
-    QFont f("Segoe UI", 9);
-    QFontMetrics fm(f);
-    p.setFont(f);
+    int X = 0;
+    for (int I = 0; I < MTabs.size(); ++I) {
+        if (!MTabs[I].Visible)
+            continue;
 
-    int x = 0;
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (!m_tabs[i].visible) continue;
-        int w = fm.horizontalAdvance(m_tabs[i].name) + TabPadding * 2;
-        QRect r(x, 0, w, TabHeight);
+        QRect R = tabRect(I);
+        R.moveLeft(X);
 
-        if (i == m_currentIndex) {
-            // 激活 Tab：白色背景
-            p.fillRect(r, QColor(0xF0, 0xF0, 0xF0));
-            p.setPen(QColor(0x2B, 0x57, 0x9A));
-        } else if (m_tabs[i].contextual) {
-            // 上下文 Tab：彩色标识
-            p.fillRect(QRect(r.x(), r.bottom() - 3, r.width(), 3), m_tabs[i].contextualColor);
-            p.setPen(Qt::white);
+        if (I == MCurrentIndex) {
+            P.fillRect(R, Theme.TabActiveBackground);
+            P.setPen(Theme.TabActiveText);
         } else {
-            p.setPen(Qt::white);
+            if (MTabs[I].Contextual) {
+                P.fillRect(QRect(R.x(), R.bottom() - 3, R.width(), 3), MTabs[I].ContextualColor);
+            }
+            P.setPen(Theme.TabBarText);
         }
 
-        p.drawText(r, Qt::AlignCenter, m_tabs[i].name);
-        x += w;
+        P.drawText(R, Qt::AlignCenter, MTabs[I].Name);
+        X += R.width();
     }
 }
 
-void RibbonTabBar::mousePressEvent(QMouseEvent *e)
+void RibbonTabBar::mousePressEvent(QMouseEvent *E)
 {
-    int idx = tabAtPos(e->pos());
-    if (idx >= 0) setCurrentIndex(idx);
+    const int Idx = tabAtPos(E->pos());
+    if (Idx >= 0 && E->button() == Qt::LeftButton)
+        setCurrentIndex(Idx);
+
+    QWidget::mousePressEvent(E);
 }
 
-void RibbonTabBar::mouseDoubleClickEvent(QMouseEvent *e)
+void RibbonTabBar::mouseDoubleClickEvent(QMouseEvent *E)
 {
-    int idx = tabAtPos(e->pos());
-    if (idx >= 0) emit tabDoubleClicked(idx);
+    const int Idx = tabAtPos(E->pos());
+    if (Idx >= 0 && E->button() == Qt::LeftButton)
+        emit tabDoubleClicked(Idx);
+
+    QWidget::mouseDoubleClickEvent(E);
 }
 
-QSize RibbonTabBar::sizeHint() const { return QSize(400, TabHeight); }
+QSize RibbonTabBar::sizeHint() const
+{
+    const auto &Theme = RibbonTheme::resolve(this);
+    return QSize(400, Theme.TabHeight);
+}

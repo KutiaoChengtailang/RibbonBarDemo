@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/icons">
+    <!-- 占位：实际使用时替换为真实 SVG/PNG 图标 -->
+  </qresource>
+</RCC>
